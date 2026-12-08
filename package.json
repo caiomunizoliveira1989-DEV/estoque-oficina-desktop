@@ -20,5 +20,8 @@
     "win": {
       "target": "portable"
     }
+  },
+  "devDependencies": {
+    "electron": "^45.6.1"
   }
 }
