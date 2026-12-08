@@ -1,0 +1,24 @@
+{
+  "name": "estoque-oficina",
+  "version": "0.1.0",
+  "description": "Controle de estoque offline para oficina",
+  "private": true,
+  "main": "src/main/main.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test testes/",
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.caio.estoque-oficina",
+    "productName": "Estoque Oficina",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable"
+    }
+  }
+}

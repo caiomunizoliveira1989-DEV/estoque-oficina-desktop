@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root{
+      --azul:#1f3864; --azul2:#2e5496; --fundo:#f4f6f8; --card:#ffffff;
+      --borda:#e2e6ea; --texto:#1f2937; --mudo:#6b7280;
+      --ok:#137333; --ok-bg:#e6f4ea; --crit:#a15c00; --crit-bg:#fef3e0;
+      --zero:#b3261e; --zero-bg:#fdecea;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; background:var(--fundo); color:var(--texto);
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+      font-size:13px;
+    }
+    h1,h2,h3{margin:0}
+    button{font-family:inherit}
+
+    /* ---------- topo ---------- */
+    .topo{
+      display:flex; align-items:center; justify-content:space-between; gap:16px;
+      padding:14px 20px; background:var(--azul); color:#fff;
+    }
+    .topo h1{font-size:16px; font-weight:600; letter-spacing:.2px}
+    .topo .sub{font-size:11px; opacity:.75; margin-top:2px}
+    .topo-acoes{display:flex; align-items:center; gap:8px}
+    .topo input[type=search]{
+      width:210px; padding:7px 10px; border-radius:6px; border:0;
+      font-size:12px; outline:none;
+    }
+    .btn{
+      padding:7px 13px; border-radius:6px; border:1px solid transparent;
+      background:#eef1f5; color:var(--texto); font-size:12px; cursor:pointer;
+      transition:filter .15s;
+    }
+    .btn:hover{filter:brightness(.95)}
+    .btn:disabled{opacity:.5; cursor:not-allowed}
+    .btn-primario{background:#2e5496; color:#fff}
+    .btn-claro{background:rgba(255,255,255,.16); color:#fff; border-color:rgba(255,255,255,.28)}
+    .btn-perigo{background:#b3261e; color:#fff}
+    .btn-mini{padding:4px 9px; font-size:11px; border-radius:5px}
+
+    /* ---------- kpis ---------- */
+    .kpis{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; padding:14px 20px 0}
+    .kpi{
+      background:var(--card); border:1px solid var(--borda); border-radius:8px;
+      padding:11px 14px; display:flex; flex-direction:column; gap:2px;
+    }
+    .kpi b{font-size:19px; font-weight:600}
+    .kpi span{font-size:10px; text-transform:uppercase; letter-spacing:.6px; color:var(--mudo)}
+    .kpi-crit b{color:var(--crit)}
+    .kpi-zero b{color:var(--zero)}
+
+    /* ---------- abas ---------- */
+    .barra-abas{
+      display:flex; align-items:center; gap:6px; padding:14px 20px 0;
+      overflow-x:auto; white-space:nowrap;
+    }
+    .aba-cat{
+      padding:6px 13px; border-radius:16px; border:1px solid var(--borda);
+      background:#fff; color:var(--mudo); font-size:12px; cursor:pointer;
+    }
+    .aba-cat.ativa{background:var(--azul); border-color:var(--azul); color:#fff}
+    .aba-add{
+      padding:6px 11px; border-radius:16px; border:1px dashed #b9c0ca;
+      background:transparent; color:var(--mudo); cursor:pointer; font-size:12px;
+    }
+
+    /* ---------- views ---------- */
+    .views{display:flex; gap:4px; align-items:center; padding:12px 20px 0}
+    .view{
+      padding:5px 12px; border-radius:6px; border:0; background:transparent;
+      color:var(--mudo); font-size:12px; cursor:pointer;
+    }
+    .view.ativa{background:#e4e9f2; color:var(--azul); font-weight:600}
+
+    main{padding:12px 20px 28px}
+    .oculto{display:none !important}
+
+    /* ---------- tabela ---------- */
+    .tabela-wrap{
+      background:var(--card); border:1px solid var(--borda);
+      border-radius:8px; overflow:auto;
+    }
+    table{width:100%; border-collapse:collapse}
+    thead th{
+      text-align:left; font-size:10px; text-transform:uppercase; letter-spacing:.5px;
+      color:var(--mudo); font-weight:600; padding:10px 12px;
+      border-bottom:1px solid var(--borda); background:#fafbfc;
+      position:sticky; top:0; z-index:2;
+    }
+    tbody td{padding:9px 12px; border-bottom:1px solid #f0f2f4; vertical-align:middle}
+    tbody tr:hover{background:#fafbfc}
+    .num{text-align:right; font-variant-numeric:tabular-nums}
+    .centro{text-align:center}
+    .id-item{font-family:ui-monospace,Consolas,monospace; font-size:11px; color:var(--mudo)}
+    .desc{font-weight:500}
+    .local{font-size:11px; color:var(--mudo); margin-top:1px}
+    .saldo{font-weight:600; font-size:14px; font-variant-numeric:tabular-nums}
+
+    .tag{
+      display:inline-block; padding:2px 8px; border-radius:10px;
+      font-size:10px; font-weight:600; letter-spacing:.4px;
+    }
+    .tag-ok{background:var(--ok-bg); color:var(--ok)}
+    .tag-crit{background:var(--crit-bg); color:var(--crit)}
+    .tag-zero{background:var(--zero-bg); color:var(--zero)}
+
+    .acoes{display:flex; gap:4px; justify-content:flex-end}
+    .acao{
+      width:26px; height:26px; border-radius:5px; border:1px solid var(--borda);
+      background:#fff; cursor:pointer; font-size:13px; line-height:1;
+      display:flex; align-items:center; justify-content:center;
+    }
+    .acao:hover{background:#f0f3f7}
+    .acao-entrada:hover{background:var(--ok-bg); border-color:var(--ok); color:var(--ok)}
+    .acao-consumo:hover{background:var(--crit-bg); border-color:var(--crit); color:var(--crit)}
+    .acao-excluir:hover{background:var(--zero-bg); border-color:var(--zero); color:var(--zero)}
+
+    .vazio{padding:36px 20px; text-align:center; color:var(--mudo); font-size:12px}
+
+    /* ---------- movimentos ---------- */
+    .mov-tipo{display:inline-block; padding:2px 8px; border-radius:10px; font-size:10px; font-weight:600}
+    .t-entrada{background:var(--ok-bg); color:var(--ok)}
+    .t-consumo{background:var(--crit-bg); color:var(--crit)}
+    .t-exclusao{background:var(--zero-bg); color:var(--zero)}
+    .t-ajuste{background:#e8eef9; color:var(--azul2)}
+
+    /* ---------- relatório ---------- */
+    .card{
+      background:var(--card); border:1px solid var(--borda); border-radius:8px;
+      padding:18px 20px; max-width:560px;
+    }
+    .card h3{font-size:13px; margin-bottom:6px}
+    .card p{color:var(--mudo); font-size:12px; margin:0 0 14px; line-height:1.5}
+    .campo{margin-bottom:12px}
+    .campo label{display:block; font-size:10px; text-transform:uppercase; letter-spacing:.6px; color:var(--mudo); margin-bottom:5px}
+    .campo input,.campo select,.campo textarea{
+      width:100%; padding:8px 10px; border:1px solid var(--borda); border-radius:6px;
+      font-size:12px; font-family:inherit; background:#fff; color:var(--texto); outline:none;
+    }
+    .campo input:focus,.campo select:focus,.campo textarea:focus{border-color:var(--azul2)}
+    .campo textarea{resize:vertical; min-height:56px}
+    .linha-campos{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+
+    /* ---------- modal ---------- */
+    .fundo-modal{
+      position:fixed; inset:0; background:rgba(17,24,39,.45);
+      display:flex; align-items:center; justify-content:center; z-index:50; padding:20px;
+    }
+    .modal{
+      background:#fff; border-radius:10px; width:100%; max-width:460px;
+      max-height:90vh; overflow:auto; box-shadow:0 18px 48px rgba(0,0,0,.24);
+    }
+    .modal-topo{
+      display:flex; align-items:center; justify-content:space-between;
+      padding:15px 20px; border-bottom:1px solid var(--borda);
+    }
+    .modal-topo h3{font-size:14px}
+    .modal-fechar{
+      border:0; background:transparent; font-size:19px; line-height:1;
+      color:var(--mudo); cursor:pointer; padding:0 4px;
+    }
+    .modal-corpo{padding:18px 20px}
+    .modal-rodape{
+      display:flex; justify-content:flex-end; gap:8px;
+      padding:14px 20px; border-top:1px solid var(--borda); background:#fafbfc;
+      border-radius:0 0 10px 10px;
+    }
+    .aviso{
+      background:#fff8e6; border:1px solid #f0dda8; color:#7a5b00;
+      padding:9px 12px; border-radius:6px; font-size:11.5px; line-height:1.5; margin-bottom:14px;
+    }
+    .info-item{
+      background:#f5f7fa; border-radius:6px; padding:10px 12px; margin-bottom:14px;
+      font-size:12px; line-height:1.6;
+    }
+    .info-item b{font-size:12.5px}
+
+    /* ---------- toast ---------- */
+    #toasts{position:fixed; right:18px; bottom:18px; display:flex; flex-direction:column; gap:8px; z-index:100}
+    .toast{
+      padding:10px 15px; border-radius:7px; font-size:12px; color:#fff;
+      box-shadow:0 6px 20px rgba(0,0,0,.2); max-width:340px; line-height:1.4;
+    }
+    .toast-ok{background:#1e7a3e}
+    .toast-erro{background:#b3261e}
+    .toast-info{background:#334155}
+  </style>
+</head>
+<body>
+
+  <header class="topo">
+    <div>
+      <h1>Controle de Estoque</h1>
+      <div class="sub" id="subtitulo">Carregando…</div>
+    </div>
+    <div class="topo-acoes">
+      <input id="busca" type="search" placeholder="Buscar por descrição ou ID">
+      <button class="btn btn-claro" onclick="carregarTudo(true)">Atualizar</button>
+      <button class="btn btn-primario" onclick="abrirCadastro()">+ Novo item</button>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi"><b id="kpiTotal">0</b><span>Itens ativos</span></div>
+    <div class="kpi kpi-crit"><b id="kpiCriticos">0</b><span>Críticos</span></div>
+    <div class="kpi kpi-zero"><b id="kpiZerados">0</b><span>Zerados</span></div>
+    <div class="kpi"><b id="kpiMov">0</b><span>Movimentos</span></div>
+  </section>
+
+  <nav class="barra-abas" id="barraAbas"></nav>
+
+  <div class="views">
+    <button class="view ativa" data-view="estoque" onclick="mudarView('estoque')">Estoque</button>
+    <button class="view" data-view="movimentos" onclick="mudarView('movimentos')">Movimentos</button>
+    <button class="view" data-view="relatorio" onclick="mudarView('relatorio')">Relatório</button>
+  </div>
+
+  <main>
+    <section id="painelEstoque">
+      <div class="tabela-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:92px">ID</th>
+              <th>Descrição</th>
+              <th class="num" style="width:78px">Saldo</th>
+              <th class="num" style="width:78px">Mínimo</th>
+              <th class="centro" style="width:92px">Situação</th>
+              <th style="width:132px"></th>
+            </tr>
+          </thead>
+          <tbody id="corpoItens"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="painelMovimentos" class="oculto">
+      <div class="tabela-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:130px">Data</th>
+              <th style="width:92px">ID</th>
+              <th>Item</th>
+              <th class="centro" style="width:92px">Tipo</th>
+              <th class="num" style="width:78px">Qtd.</th>
+              <th>Motivo</th>
+              <th style="width:120px">Responsável</th>
+            </tr>
+          </thead>
+          <tbody id="corpoMovimentos"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="painelRelatorio" class="oculto">
+      <div class="card">
+        <h3>Relatório em PDF</h3>
+        <p>Gera um PDF com o saldo de todos os itens ativos, destacando os críticos e os zerados. O arquivo é salvo na pasta <b>Relatórios de Estoque</b> do seu Drive.</p>
+
+        <div class="campo">
+          <label for="catRelatorio">Categoria</label>
+          <select id="catRelatorio">
+            <option value="">Todas as categorias</option>
+          </select>
+        </div>
+
+        <button class="btn btn-primario" id="btnPdf" onclick="gerarPdf()">Gerar relatório</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="toasts"></div>
+  <div id="areaModal"></div>
+
+<script>
+/* ============================================================
+   ESTADO
+   ============================================================ */
+
+const Estado = {
+  categorias: [],
+  itens: [],
+  resumo: {},
+  categoriaAtual: '',
+  busca: '',
+  view: 'estoque',
+  movimentos: null,
+  ocupado: false
+};
+
+const MOTIVOS = {
+  ENTRADA: ['Compra', 'Devolução de obra', 'Transferência', 'Doação'],
+  CONSUMO: ['Uso na OS', 'Manutenção', 'Perda / avaria', 'Empréstimo'],
+  AJUSTE:  ['Ajuste de inventário', 'Correção de contagem'],
+  EXCLUSAO:['Item descontinuado', 'Cadastro duplicado', 'Erro de cadastro']
+};
+
+/* ============================================================
+   PONTE COM O APPS SCRIPT
+   ============================================================ */
+
+function chamar(nomeFuncao) {
+  const args = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (resolve, reject) {
+    google.script.run
+      .withSuccessHandler(resolve)
+      .withFailureHandler(function (err) {
+        reject(new Error(err && err.message ? err.message : 'Falha na comunicação com a planilha.'));
+      })[nomeFuncao].apply(google.script.run, args);
+  });
+}
+
+/* ============================================================
+   CARREGAMENTO
+   ============================================================ */
+
+async function carregarTudo(comAviso) {
+  definirOcupado(true);
+  try {
+    const dados = await chamar('obterPainel', '');
+    Estado.categorias = dados.categorias || [];
+    Estado.itens = dados.itens || [];
+    Estado.resumo = dados.resumo || {};
+    Estado.movimentos = null;
+
+    renderAbas();
+    renderKpis();
+    renderItens();
+    renderSelectCategorias();
+
+    if (comAviso) toast('Dados atualizados.', 'ok');
+  } catch (e) {
+    toast(e.message, 'erro');
+  } finally {
+    definirOcupado(false);
+  }
+}
+
+function definirOcupado(valor) {
+  Estado.ocupado = valor;
+  document.getElementById('subtitulo').textContent =
+    valor ? 'Sincronizando…' : 'Atualizado agora';
+}
+
+/* ============================================================
+   RENDER — KPIs
+   ============================================================ */
+
+function renderKpis() {
+  const itens = Estado.itens;
+  document.getElementById('kpiTotal').textContent = itens.length;
+  document.getElementById('kpiCriticos').textContent =
+    itens.filter(function (i) { return i.situacao === 'CRITICO'; }).length;
+  document.getElementById('kpiZerados').textContent =
+    itens.filter(function (i) { return i.situacao === 'ZERADO'; }).length;
+  document.getElementById('kpiMov').textContent = Estado.resumo.totalMovimentos || 0;
+}
+
+/* ============================================================
+   RENDER — ABAS DE CATEGORIA
+   ============================================================ */
+
+function renderAbas() {
+  const barra = document.getElementById('barraAbas');
+  barra.innerHTML = '';
+
+  const todas = document.createElement('button');
+  todas.className = 'aba-cat' + (Estado.categoriaAtual === '' ? ' ativa' : '');
+  todas.textContent = 'Todas';
+  todas.onclick = function () { trocarCategoria(''); };
+  barra.appendChild(todas);
+
+  Estado.categorias.forEach(function (cat) {
+    const btn = document.createElement('button');
+    btn.className = 'aba-cat' + (Estado.categoriaAtual === cat ? ' ativa' : '');
+    btn.textContent = cat;
+    btn.onclick = function () { trocarCategoria(cat); };
+    barra.appendChild(btn);
+  });
+
+  const add = document.createElement('button');
+  add.className = 'aba-add';
+  add.textContent = '+ Categoria';
+  add.onclick = abrirNovaCategoria;
+  barra.appendChild(add);
+}
+
+function trocarCategoria(cat) {
+  Estado.categoriaAtual = cat;
+  renderAbas();
+  renderItens();
+}
+
+/* ============================================================
+   RENDER — TABELA DE ITENS
+   ============================================================ */
+
+function renderItens() {
+  const corpo = document.getElementById('corpoItens');
+  const termo = Estado.busca.trim().toLowerCase();
+
+  let lista = Estado.itens;
+
+  if (Estado.categoriaAtual) {
+    lista = lista.filter(function (i) { return i.categoria === Estado.categoriaAtual; });
+  }
+
+  if (termo) {
+    lista = lista.filter(function (i) {
+      return i.descricao.toLowerCase().indexOf(termo) > -1 ||
+             i.id.toLowerCase().indexOf(termo) > -1 ||
+             (i.localizacao || '').toLowerCase().indexOf(termo) > -1;
+    });
+  }
+
+  if (!lista.length) {
+    corpo.innerHTML = '<tr><td colspan="6" class="vazio">' +
+      (Estado.itens.length ? 'Nenhum item corresponde ao filtro.' :
+       'Nenhum item cadastrado. Use “+ Novo item” para começar.') +
+      '</td></tr>';
+    return;
+  }
+
+  const linhas = lista.map(function (i) {
+    const tag = i.situacao === 'ZERADO' ? 'tag-zero'
+              : i.situacao === 'CRITICO' ? 'tag-crit'
+              : 'tag-ok';
+    const rotulo = i.situacao === 'ZERADO' ? 'ZERADO'
+                 : i.situacao === 'CRITICO' ? 'CRÍTICO'
+                 : 'OK';
+
+    return '<tr>' +
+      '<td class="id-item">' + esc(i.id) + '</td>' +
+      '<td>' +
+        '<div class="desc">' + esc(i.descricao) + '</div>' +
+        (i.localizacao ? '<div class="local">' + esc(i.localizacao) + '</div>' : '') +
+      '</td>' +
+      '<td class="num saldo">' + i.saldo + ' <span style="font-size:10px;font-weight:400;color:#6b7280">' + esc(i.unidade) + '</span></td>' +
+      '<td class="num">' + i.minimo + '</td>' +
+      '<td class="centro"><span class="tag ' + tag + '">' + rotulo + '</span></td>' +
+      '<td>' +
+        '<div class="acoes">' +
+          '<button class="acao acao-entrada" title="Registrar entrada" onclick="abrirMovimento(\'ENTRADA\',\'' + esc(i.id) + '\')">+</button>' +
+          '<button class="acao acao-consumo" title="Registrar consumo" onclick="abrirMovimento(\'CONSUMO\',\'' + esc(i.id) + '\')">−</button>' +
+          '<button class="acao" title="Conferir saldo" onclick="abrirConferencia(\'' + esc(i.id) + '\')">✓</button>' +
+          '<button class="acao acao-excluir" title="Excluir item" onclick="abrirExclusao(\'' + esc(i.id) + '\')">×</button>' +
+        '</div>' +
+      '</td>' +
+    '</tr>';
+  }).join('');
+
+  corpo.innerHTML = linhas;
+}
+
+/* ============================================================
+   RENDER — SELECT DO RELATÓRIO
+   ============================================================ */
+
+function renderSelectCategorias() {
+  const sel = document.getElementById('catRelatorio');
+  const atual = sel.value;
+  sel.innerHTML = '<option value="">Todas as categorias</option>' +
+    Estado.categorias.map(function (c) {
+      return '<option value="' + esc(c) + '">' + esc(c) + '</option>';
+    }).join('');
+  sel.value = atual;
+}
+
+/* ============================================================
+   VIEWS
+   ============================================================ */
+
+function mudarView(nome) {
+  Estado.view = nome;
+  document.querySelectorAll('.view').forEach(function (b) {
+    b.classList.toggle('ativa', b.dataset.view === nome);
+  });
+  document.getElementById('painelEstoque').classList.toggle('oculto', nome !== 'estoque');
+  document.getElementById('painelMovimentos').classList.toggle('oculto', nome !== 'movimentos');
+  document.getElementById('painelRelatorio').classList.toggle('oculto', nome !== 'relatorio');
+
+  if (nome === 'movimentos') carregarMovimentos();
+}
+
+async function carregarMovimentos() {
+  const corpo = document.getElementById('corpoMovimentos');
+  corpo.innerHTML = '<tr><td colspan="7" class="vazio">Carregando movimentos…</td></tr>';
+
+  try {
+    const movs = await chamar('listarMovimentos', 200);
+    Estado.movimentos = movs;
+
+    if (!movs.length) {
+      corpo.innerHTML = '<tr><td colspan="7" class="vazio">Nenhum movimento registrado ainda.</td></tr>';
+      return;
+    }
+
+    corpo.innerHTML = movs.map(function (m) {
+      const classe = 't-' + m.tipo.toLowerCase();
+      const sinal = (m.tipo === 'CONSUMO' || m.tipo === 'EXCLUSAO') ? '−' : (m.quantidade > 0 ? '+' : '');
+      return '<tr>' +
+        '<td>' + formatarData(m.data) + '</td>' +
+        '<td class="id-item">' + esc(m.id) + '</td>' +
+        '<td>' + esc(m.descricao) + '</td>' +
+        '<td class="centro"><span class="mov-tipo ' + classe + '">' + esc(m.tipo) + '</span></td>' +
+        '<td class="num">' + sinal + Math.abs(m.quantidade) + '</td>' +
+        '<td>' + esc(m.motivo || '—') + '</td>' +
+        '<td>' + esc(m.responsavel || '—') + '</td>' +
+      '</tr>';
+    }).join('');
+  } catch (e) {
+    corpo.innerHTML = '<tr><td colspan="7" class="vazio">' + esc(e.message) + '</td></tr>';
+  }
+}
+
+/* ============================================================
+   MODAL GENÉRICO
+   ============================================================ */
+
+let _confirmarModal = null;
+
+function abrirModal(titulo, corpoHtml, rotuloConfirmar, aoConfirmar, classeBotao) {
+  _confirmarModal = aoConfirmar;
+
+  const area = document.getElementById('areaModal');
+  area.innerHTML =
+    '<div class="fundo-modal" onclick="if(event.target===this)fecharModal()">' +
+      '<div class="modal">' +
+        '<div class="modal-topo">' +
+          '<h3>' + esc(titulo) + '</h3>' +
+          '<button class="modal-fechar" onclick="fecharModal()">×</button>' +
+        '</div>' +
+        '<div class="modal-corpo">' + corpoHtml + '</div>' +
+        '<div class="modal-rodape">' +
+          '<button class="btn" onclick="fecharModal()">Cancelar</button>' +
+          '<button class="btn ' + (classeBotao || 'btn-primario') + '" id="btnConfirmar">' +
+            esc(rotuloConfirmar) + '</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+  document.getElementById('btnConfirmar').onclick = executarConfirmacao;
+
+  const primeiro = area.querySelector('input, select, textarea');
+  if (primeiro) setTimeout(function () { primeiro.focus(); }, 60);
+}
+
+function fecharModal() {
+  document.getElementById('areaModal').innerHTML = '';
+  _confirmarModal = null;
+}
+
+async function executarConfirmacao() {
+  if (!_confirmarModal) return;
+  const botao = document.getElementById('btnConfirmar');
+  botao.disabled = true;
+  botao.textContent = 'Processando…';
+
+  try {
+    const resultado = await _confirmarModal();
+    if (resultado === false) {
+      botao.disabled = false;
+      botao.textContent = 'Confirmar';
+    }
+  } catch (e) {
+    botao.disabled = false;
+    botao.textContent = 'Confirmar';
+    toast(e.message, 'erro');
+  }
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') fecharModal();
+});
+
+/* ============================================================
+   CADASTRO DE ITEM
+   ============================================================ */
+
+function abrirCadastro() {
+  if (!Estado.categorias.length) {
+    toast('Cadastre uma categoria antes de criar itens.', 'erro');
+    return;
+  }
+
+  const opcoes = Estado.categorias.map(function (c) {
+    const sel = c === Estado.categoriaAtual ? ' selected' : '';
+    return '<option value="' + esc(c) + '"' + sel + '>' + esc(c) + '</option>';
+  }).join('');
+
+  const html =
+    '<div class="campo"><label>Categoria</label>' +
+      '<select id="fCategoria">' + opcoes + '</select></div>' +
+    '<div class="campo"><label>Descrição</label>' +
+      '<input id="fDescricao" maxlength="120" placeholder="Ex.: Chave de fenda 3/8"></div>' +
+    '<div class="linha-campos">' +
+      '<div class="campo"><label>Unidade</label>' +
+        '<input id="fUnidade" maxlength="6" value="UN"></div>' +
+      '<div class="campo"><label>Estoque mínimo</label>' +
+        '<input id="fMinimo" type="number" min="0" step="1" value="0"></div>' +
+    '</div>' +
+    '<div class="campo"><label>Localização (opcional)</label>' +
+      '<input id="fLocal" maxlength="60" placeholder="Ex.: Armário B, gaveta 2"></div>' +
+    '<div class="campo"><label>Observação (opcional)</label>' +
+      '<textarea id="fObs" maxlength="200"></textarea></div>';
+
+  abrirModal('Novo item', html, 'Cadastrar', async function () {
+    const dados = {
+      categoria: valor('fCategoria'),
+      descricao: valor('fDescricao'),
+      unidade: valor('fUnidade') || 'UN',
+      estoqueMinimo: Number(valor('fMinimo')) || 0,
+      localizacao: valor('fLocal'),
+      observacao: valor('fObs')
+    };
+
+    if (!dados.descricao) {
+      toast('Informe a descrição do item.', 'erro');
+      return false;
+    }
+
+    const r = await chamar('cadastrarItem', dados);
+    if (!r.ok) {
+      toast(r.mensagem, 'erro');
+      return false;
+    }
+
+    fecharModal();
+    toast(r.mensagem, 'ok');
+    await carregarTudo(false);
+  });
+}
+
+/* ============================================================
+   ENTRADA / CONSUMO
+   ============================================================ */
+
+function abrirMovimento(tipo, id) {
+  const item = buscarItem(id);
+  if (!item) { toast('Item não encontrado.', 'erro'); return; }
+
+  const ehEntrada = tipo === 'ENTRADA';
+  const titulo = ehEntrada ? 'Registrar entrada' : 'Registrar consumo';
+
+  const motivos = MOTIVOS[tipo].map(function (m) {
+    return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+  }).join('');
+
+  const html =
+    '<div class="info-item">' +
+      '<b>' + esc(item.descricao) + '</b><br>' +
+      esc(item.categoria) + ' · ' + esc(item.id) + '<br>' +
+      'Saldo atual: <b>' + item.saldo + ' ' + esc(item.unidade) + '</b>' +
+    '</div>' +
+    '<div class="linha-campos">' +
+      '<div class="campo"><label>Quantidade</label>' +
+        '<input id="fQtd" type="number" min="0.01" step="any" value="1"></div>' +
+      '<div class="campo"><label>Responsável</label>' +
+        '<input id="fResp" maxlength="60" value="' + esc(ultimoResponsavel()) + '"></div>' +
+    '</div>' +
+    '<div class="campo"><label>Motivo</label>' +
+      '<select id="fMotivo">' + motivos + '</select></div>';
+
+  abrirModal(titulo, html, 'Registrar', async function () {
+    const qtd = Number(valor('fQtd'));
+    if (!(qtd > 0)) {
+      toast('Informe uma quantidade maior que zero.', 'erro');
+      return false;
+    }
+
+    const responsavel = valor('fResp');
+    guardarResponsavel(responsavel);
+    const motivo = valor('fMotivo');
+
+    const fn = ehEntrada ? 'registrarEntrada' : 'registrarConsumo';
+    const r = await chamar(fn, id, qtd, motivo, responsavel);
+
+    if (!r.ok) {
+      toast(r.mensagem, 'erro');
+      return false;
+    }
+
+    fecharModal();
+    toast(r.mensagem, 'ok');
+    await carregarTudo(false);
+  });
+}
+
+/* ============================================================
+   CONFERÊNCIA (AJUSTE)
+   ============================================================ */
+
+function abrirConferencia(id) {
+  const item = buscarItem(id);
+  if (!item) { toast('Item não encontrado.', 'erro'); return; }
+
+  const motivos = MOTIVOS.AJUSTE.map(function (m) {
+    return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+  }).join('');
+
+  const html =
+    '<div class="info-item">' +
+      '<b>' + esc(item.descricao) + '</b><br>' +
+      'Saldo no sistema: <b>' + item.saldo + ' ' + esc(item.unidade) + '</b>' +
+    '</div>' +
+    '<div class="aviso">Digite o saldo que você contou fisicamente. O sistema registra apenas a diferença, com o motivo — o histórico não é apagado.</div>' +
+    '<div class="linha-campos">' +
+      '<div class="campo"><label>Saldo contado</label>' +
+        '<input id="fContado" type="number" min="0" step="any" value="' + item.saldo + '"></div>' +
+      '<div class="campo"><label>Responsável</label>' +
+        '<input id="fResp" maxlength="60" value="' + esc(ultimoResponsavel()) + '"></div>' +
+    '</div>' +
+    '<div class="campo"><label>Motivo</label>' +
+      '<select id="fMotivo">' + motivos + '</select></div>';
+
+  abrirModal('Conferir saldo', html, 'Ajustar', async function () {
+    const contado = Number(valor('fContado'));
+    if (isNaN(contado) || contado < 0) {
+      toast('O saldo contado deve ser zero ou maior.', 'erro');
+      return false;
+    }
+
+    const responsavel = valor('fResp');
+    guardarResponsavel(responsavel);
+
+    const r = await chamar('registrarAjuste', id, contado, valor('fMotivo'), responsavel);
+    if (!r.ok) {
+      toast(r.mensagem, 'erro');
+      return false;
+    }
+
+    fecharModal();
+    toast(r.mensagem, 'ok');
+    await carregarTudo(false);
+  });
+}
+
+/* ============================================================
+   EXCLUSÃO
+   ============================================================ */
+
+function abrirExclusao(id) {
+  const item = buscarItem(id);
+  if (!item) { toast('Item não encontrado.', 'erro'); return; }
+
+  const motivos = MOTIVOS.EXCLUSAO.map(function (m) {
+    return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+  }).join('');
+
+  const html =
+    '<div class="info-item">' +
+      '<b>' + esc(item.descricao) + '</b><br>' +
+      esc(item.categoria) + ' · ' + esc(item.id) + '<br>' +
+      (item.saldo > 0
+        ? 'Saldo atual: <b>' + item.saldo + ' ' + esc(item.unidade) + '</b>'
+        : 'Saldo zerado') +
+    '</div>' +
+    '<div class="aviso">O item sai da lista, mas nada é apagado: o cadastro fica marcado como inativo e o histórico de movimentos é preservado.</div>' +
+    '<div class="linha-campos">' +
+      '<div class="campo"><label>Motivo</label>' +
+        '<select id="fMotivo">' + motivos + '</select></div>' +
+      '<div class="campo"><label>Responsável</label>' +
+        '<input id="fResp" maxlength="60" value="' + esc(ultimoResponsavel()) + '"></div>' +
+    '</div>';
+
+  abrirModal('Excluir item', html, 'Excluir', async function () {
+    const responsavel = valor('fResp');
+    guardarResponsavel(responsavel);
+
+    const r = await chamar('excluirItem', id, valor('fMotivo'), responsavel);
+    if (!r.ok) {
+      toast(r.mensagem, 'erro');
+      return false;
+    }
+
+    fecharModal();
+    toast(r.mensagem, 'ok');
+    await carregarTudo(false);
+  }, 'btn-perigo');
+}
+
+/* ============================================================
+   NOVA CATEGORIA
+   ============================================================ */
+
+function abrirNovaCategoria() {
+  const html =
+    '<div class="campo"><label>Nome da categoria</label>' +
+      '<input id="fCat" maxlength="40" placeholder="Ex.: Solda"></div>' +
+    '<div class="aviso">A categoria vira uma aba nova no painel e passa a aparecer no cadastro de itens.</div>';
+
+  abrirModal('Nova categoria', html, 'Criar', async function () {
+    const nome = valor('fCat');
+    if (!nome) {
+      toast('Informe o nome da categoria.', 'erro');
+      return false;
+    }
+
+    const r = await chamar('salvarCategoria', nome);
+    if (!r.ok) {
+      toast(r.mensagem, 'erro');
+      return false;
+    }
+
+    fecharModal();
+    toast(r.mensagem, 'ok');
+    await carregarTudo(false);
+  });
+}
+
+/* ============================================================
+   RELATÓRIO
+   ============================================================ */
+
+async function gerarPdf() {
+  const botao = document.getElementById('btnPdf');
+  const categoria = document.getElementById('catRelatorio').value;
+
+  botao.disabled = true;
+  botao.textContent = 'Gerando…';
+
+  try {
+    const r = await chamar('gerarRelatorioPDF', categoria);
+    if (r && r.ok) {
+      toast('PDF gerado: ' + r.nome, 'ok');
+      window.open(r.url, '_blank');
+    } else if (r && r.mensagem) {
+      toast(r.mensagem, 'erro');
+    }
+  } catch (e) {
+    toast(e.message, 'erro');
+  } finally {
+    botao.disabled = false;
+    botao.textContent = 'Gerar relatório';
+  }
+}
+
+/* ============================================================
+   UTILITÁRIOS
+   ============================================================ */
+
+function buscarItem(id) {
+  return Estado.itens.filter(function (i) { return i.id === id; })[0] || null;
+}
+
+function valor(idCampo) {
+  const el = document.getElementById(idCampo);
+  return el ? String(el.value).trim() : '';
+}
+
+function esc(texto) {
+  return String(texto == null ? '' : texto)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatarData(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  const p = function (n) { return String(n).padStart(2, '0'); };
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() +
+         ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function ultimoResponsavel() {
+  try { return localStorage.getItem('estoque.responsavel') || ''; } catch (e) { return ''; }
+}
+
+function guardarResponsavel(nome) {
+  try { localStorage.setItem('estoque.responsavel', nome); } catch (e) {}
+}
+
+function toast(mensagem, tipo) {
+  const area = document.getElementById('toasts');
+  const el = document.createElement('div');
+  el.className = 'toast toast-' + (tipo || 'info');
+  el.textContent = mensagem;
+  area.appendChild(el);
+  setTimeout(function () {
+    el.style.transition = 'opacity .4s';
+    el.style.opacity = '0';
+    setTimeout(function () { el.remove(); }, 400);
+  }, 3600);
+}
+
+/* ============================================================
+   INICIALIZAÇÃO
+   ============================================================ */
+
+document.getElementById('busca').addEventListener('input', function (e) {
+  Estado.busca = e.target.value;
+  renderItens();
+});
+
+carregarTudo(false);
+</script>
+</body>
+</html>
