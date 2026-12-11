@@ -262,6 +262,20 @@ function criarRepositorio(db, opcoes = {}) {
     return emTransacao(db, () => {
       const item = exigirItemAtivo(idItem);
 
+      const saldoAtual = saldoDoItem(item.id);
+      const ehSaida = tipo === "CONSUMO" || tipo === "EXCLUSAO";
+      const ajusteNegativo = tipo === "AJUSTE" && quantidade < 0;
+      const excede = ehSaida && quantidade > saldoAtual;
+      const excedeAjuste = ajusteNegativo && Math.abs(quantidade) > saldoAtual;
+
+      if (excede || excedeAjuste) {
+        throw new ErroNegocio(
+          "SALDO_INSUFICIENTE",
+          "Saldo insuficiente: disponivel " + saldoAtual + ", pedido " + quantidade + "."
+        );
+      }
+
+
       const resultado = db.prepare(`
         INSERT INTO movimentos (id_item, tipo, quantidade, motivo, responsavel, categoria, descricao, data)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
