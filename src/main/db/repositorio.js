@@ -1,11 +1,8 @@
-﻿'use strict';
+'use strict';
 
 /*************************************************************
  * REPOSITORIO — CONTROLE DE ESTOQUE
  * Arquivo: src/main/db/repositorio.js
- *
- * Camada de persistencia. Nao decide regra de negocio:
- * grava o que o dominio ja decidiu e devolve o que o banco respondeu.
  *************************************************************/
 
 const { abrirBanco, aplicarMigracoes } = require('./esquema');
@@ -21,8 +18,6 @@ class ErroNegocio extends Error {
   }
 }
 
-/* ---------- utilidades ---------- */
-
 function texto(valor) {
   if (valor === null || valor === undefined) return '';
   return String(valor).trim();
@@ -30,9 +25,7 @@ function texto(valor) {
 
 function normalizarId(valor) {
   const limpo = texto(valor).toUpperCase();
-  if (!limpo) {
-    throw new ErroNegocio('ID_OBRIGATORIO', 'Informe o ID do item.');
-  }
+  if (!limpo) throw new ErroNegocio('ID_OBRIGATORIO', 'Informe o ID do item.');
   return limpo;
 }
 
@@ -65,26 +58,16 @@ function traduzirErroSqlite(erro, contexto = 'item') {
   return erro;
 }
 
-/* ---------- fabrica ---------- */
-
 function criarRepositorio(db, opcoes = {}) {
   const relogio = typeof opcoes.agora === 'function'
     ? opcoes.agora
     : () => new Date().toISOString();
 
-  const SQL_ITEM = `
-    SELECT id, categoria, descricao, unidade, estoque_minimo, ativo, criado_em, atualizado_em
-      FROM itens
-     WHERE UPPER(id) = ?
-  `;
+  const SQL_ITEM = 'SELECT id, categoria, descricao, unidade, estoque_minimo, ativo, criado_em, atualizado_em FROM itens WHERE UPPER(id) = ?';
 
-  /* Resolve o nome canonico da categoria. A coluna e COLLATE NOCASE,
-     entao 'ferramentas' encontra 'Ferramentas' e devolve o nome real. */
   function resolverCategoria(nome) {
     const limpo = texto(nome);
-    if (!limpo) {
-      throw new ErroNegocio('CATEGORIA_OBRIGATORIA', 'Informe a categoria.');
-    }
+    if (!limpo) throw new ErroNegocio('CATEGORIA_OBRIGATORIA', 'Informe a categoria.');
 
     const achada = db.prepare('SELECT nome FROM categorias WHERE nome = ?').get(limpo);
     if (!achada) {
@@ -95,13 +78,14 @@ function criarRepositorio(db, opcoes = {}) {
 
   function exigirItemAtivo(idItem) {
     const item = db.prepare(SQL_ITEM).get(normalizarId(idItem));
-    if (!item) {
-      throw new ErroNegocio('ITEM_NAO_ENCONTRADO', 'Item nao encontrado.');
-    }
-    if (!item.ativo) {
-      throw new ErroNegocio('ITEM_INATIVO', 'Item inativo nao recebe movimento.');
-    }
+    if (!item) throw new ErroNegocio('ITEM_NAO_ENCONTRADO', 'Item nao encontrado.');
+    if (!item.ativo) throw new ErroNegocio('ITEM_INATIVO', 'Item inativo nao recebe movimento.');
     return item;
+  }
+
+  function saldoDoItem(idItem) {
+    const linha = db.prepare('SELECT saldo FROM vw_saldos WHERE id_item = ?').get(normalizarId(idItem));
+    return linha ? Number(linha.saldo) : 0;
   }
 
   /* ---------- categorias ---------- */
@@ -118,9 +102,7 @@ function criarRepositorio(db, opcoes = {}) {
 
   function criarCategoria(nome) {
     const limpo = texto(nome);
-    if (!limpo) {
-      throw new ErroNegocio('CATEGORIA_OBRIGATORIA', 'Informe o nome da categoria.');
-    }
+    if (!limpo) throw new ErroNegocio('CATEGORIA_OBRIGATORIA', 'Informe o nome da categoria.');
 
     try {
       db.prepare('INSERT INTO categorias (nome, criado_em) VALUES (?, ?)').run(limpo, relogio());
@@ -129,6 +111,65 @@ function criarRepositorio(db, opcoes = {}) {
     }
 
     return limpo;
+  }
+
+  /* Cria o nome novo, repointa itens e movimentos e so entao apaga o antigo.
+     Assim nao depende de ON UPDATE CASCADE. */
+  function renomearCategoria(nomeAtual, novoNome) {
+    const de = texto(nomeAtual);
+    const para = texto(novoNome);
+
+    if (!de || !para) throw new ErroNegocio('CATEGORIA_OBRIGATORIA', 'Informe o nome da categoria.');
+    if (de === para) return para;
+
+    const carimbo = relogio();
+
+    return emTransacao(db, () => {
+      const atual = db.prepare('SELECT nome, criado_em FROM categorias WHERE nome = ?').get(de);
+      if (!atual) {
+        throw new ErroNegocio('CATEGORIA_INEXISTENTE', `A categoria "${de}" nao esta cadastrada.`);
+      }
+
+      try {
+        db.prepare('INSERT INTO categorias (nome, criado_em) VALUES (?, ?)')
+          .run(para, atual.criado_em || carimbo);
+      } catch (erro) {
+        throw traduzirErroSqlite(erro, 'categoria');
+      }
+
+      db.prepare('UPDATE itens SET categoria = ?, atualizado_em = ? WHERE categoria = ?')
+        .run(para, carimbo, atual.nome);
+
+      db.prepare('UPDATE movimentos SET categoria = ? WHERE categoria = ?')
+        .run(para, atual.nome);
+
+      db.prepare('DELETE FROM categorias WHERE nome = ?').run(atual.nome);
+
+      return para;
+    });
+  }
+
+  function excluirCategoria(nome) {
+    const alvo = texto(nome);
+    if (!alvo) throw new ErroNegocio('CATEGORIA_OBRIGATORIA', 'Informe a categoria.');
+
+    return emTransacao(db, () => {
+      const categoria = db.prepare('SELECT nome FROM categorias WHERE nome = ?').get(alvo);
+      if (!categoria) {
+        throw new ErroNegocio('CATEGORIA_INEXISTENTE', `A categoria "${alvo}" nao esta cadastrada.`);
+      }
+
+      const contagem = db.prepare('SELECT COUNT(*) AS total FROM itens WHERE categoria = ?').get(categoria.nome);
+      if (Number(contagem.total) > 0) {
+        throw new ErroNegocio(
+          'CATEGORIA_EM_USO',
+          `Essa aba tem ${contagem.total} item(ns) no historico e nao pode ser apagada.`
+        );
+      }
+
+      db.prepare('DELETE FROM categorias WHERE nome = ?').run(categoria.nome);
+      return categoria.nome;
+    });
   }
 
   /* ---------- itens ---------- */
@@ -152,23 +193,16 @@ function criarRepositorio(db, opcoes = {}) {
     return emTransacao(db, () => {
       const categoria = resolverCategoria(dados.categoria);
       const descricao = texto(dados.descricao);
+      if (!descricao) throw new ErroNegocio('DESCRICAO_OBRIGATORIA', 'Informe a descricao.');
 
-      if (!descricao) {
-        throw new ErroNegocio('DESCRICAO_OBRIGATORIA', 'Informe a descricao.');
-      }
+      const unidade = texto(dados.unidade) || 'UN';
+      const minimo = Number(dados.estoqueMinimo ?? dados.estoque_minimo ?? 0);
 
       try {
         db.prepare(`
           INSERT INTO itens (id, categoria, descricao, unidade, estoque_minimo, ativo, criado_em)
           VALUES (?, ?, ?, ?, ?, 1, ?)
-        `).run(
-          id,
-          categoria,
-          descricao,
-          texto(dados.unidade) || 'UN',
-          Number(dados.estoqueMinimo ?? dados.estoque_minimo ?? 0),
-          carimbo
-        );
+        `).run(id, categoria, descricao, unidade, minimo, carimbo);
       } catch (erro) {
         throw traduzirErroSqlite(erro);
       }
@@ -177,8 +211,8 @@ function criarRepositorio(db, opcoes = {}) {
         id,
         categoria,
         descricao,
-        unidade: texto(dados.unidade) || 'UN',
-        estoque_minimo: Number(dados.estoqueMinimo ?? dados.estoque_minimo ?? 0),
+        unidade,
+        estoque_minimo: minimo,
         ativo: 1,
         criado_em: carimbo,
         atualizado_em: null,
@@ -193,25 +227,15 @@ function criarRepositorio(db, opcoes = {}) {
 
     return emTransacao(db, () => {
       const atual = db.prepare(SQL_ITEM).get(id);
-
-      if (!atual) {
-        throw new ErroNegocio('ITEM_NAO_ENCONTRADO', 'Item nao encontrado.');
-      }
-      if (!atual.ativo) {
-        throw new ErroNegocio('ITEM_INATIVO', 'Item inativo nao pode ser editado.');
-      }
+      if (!atual) throw new ErroNegocio('ITEM_NAO_ENCONTRADO', 'Item nao encontrado.');
+      if (!atual.ativo) throw new ErroNegocio('ITEM_INATIVO', 'Item inativo nao pode ser editado.');
 
       const categoria = dados.categoria === undefined
         ? atual.categoria
         : resolverCategoria(dados.categoria);
 
-      const descricao = dados.descricao === undefined
-        ? atual.descricao
-        : texto(dados.descricao);
-
-      if (!descricao) {
-        throw new ErroNegocio('DESCRICAO_OBRIGATORIA', 'Informe a descricao.');
-      }
+      const descricao = dados.descricao === undefined ? atual.descricao : texto(dados.descricao);
+      if (!descricao) throw new ErroNegocio('DESCRICAO_OBRIGATORIA', 'Informe a descricao.');
 
       const unidade = dados.unidade === undefined ? atual.unidade : (texto(dados.unidade) || 'UN');
 
@@ -262,19 +286,18 @@ function criarRepositorio(db, opcoes = {}) {
     return emTransacao(db, () => {
       const item = exigirItemAtivo(idItem);
 
-      const saldoAtual = saldoDoItem(item.id);
-      const ehSaida = tipo === "CONSUMO" || tipo === "EXCLUSAO";
-      const ajusteNegativo = tipo === "AJUSTE" && quantidade < 0;
-      const excede = ehSaida && quantidade > saldoAtual;
-      const excedeAjuste = ajusteNegativo && Math.abs(quantidade) > saldoAtual;
+      /* Saldo nunca fica negativo: consumo e exclusao exigem peca disponivel. */
+      if (tipo === 'CONSUMO' || tipo === 'EXCLUSAO') {
+        const disponivel = saldoDoItem(item.id);
 
-      if (excede || excedeAjuste) {
-        throw new ErroNegocio(
-          "SALDO_INSUFICIENTE",
-          "Saldo insuficiente: disponivel " + saldoAtual + ", pedido " + quantidade + "."
-        );
+        if (quantidade > disponivel) {
+          throw new ErroNegocio(
+            'SALDO_INSUFICIENTE',
+            `Saldo insuficiente: disponivel ${disponivel}, pedido ${quantidade}.`,
+            { disponivel, pedido: quantidade }
+          );
+        }
       }
-
 
       const resultado = db.prepare(`
         INSERT INTO movimentos (id_item, tipo, quantidade, motivo, responsavel, categoria, descricao, data)
@@ -296,8 +319,6 @@ function criarRepositorio(db, opcoes = {}) {
     });
   }
 
-  /* Ponte com o dominio: aceita { ok, movimento } ou o plano direto.
-     Se o dominio recusou, nada e gravado. */
   function registrarPlano(plano) {
     if (!plano || typeof plano !== 'object') {
       throw new ErroNegocio('PLANO_INVALIDO', 'Plano invalido.');
@@ -318,20 +339,16 @@ function criarRepositorio(db, opcoes = {}) {
   function excluirItem(idItem, { motivo, responsavel, saldo } = {}) {
     const id = normalizarId(idItem);
     const motivoLimpo = texto(motivo);
-
-    if (!motivoLimpo) {
-      throw new ErroNegocio('MOTIVO_OBRIGATORIO', 'Informe o motivo da exclusao.');
-    }
+    if (!motivoLimpo) throw new ErroNegocio('MOTIVO_OBRIGATORIO', 'Informe o motivo da exclusao.');
 
     const carimbo = relogio();
 
     return emTransacao(db, () => {
-      const item = exigirItemAtivo(id,);
+      const item = exigirItemAtivo(id);
       const restante = saldo === undefined ? saldoDoItem(item.id) : Number(saldo);
       const lancados = [];
 
-      /* A baixa entra antes de desativar, porque item inativo
-         nao aceita movimento. */
+      /* A baixa entra antes de desativar: item inativo nao aceita movimento. */
       if (Number.isFinite(restante) && restante !== 0) {
         const resultado = db.prepare(`
           INSERT INTO movimentos (id_item, tipo, quantidade, motivo, responsavel, categoria, descricao, data)
@@ -353,11 +370,6 @@ function criarRepositorio(db, opcoes = {}) {
   }
 
   /* ---------- consultas ---------- */
-
-  function saldoDoItem(idItem) {
-    const linha = db.prepare('SELECT saldo FROM vw_saldos WHERE id_item = ?').get(normalizarId(idItem));
-    return linha ? Number(linha.saldo) : 0;
-  }
 
   function listarItens({ categoria = null, incluirInativos = false } = {}) {
     const filtro = texto(categoria) || null;
@@ -413,6 +425,8 @@ function criarRepositorio(db, opcoes = {}) {
     proximoId,
     saldoDoItem,
     criarCategoria,
+    renomearCategoria,
+    excluirCategoria,
     listarCategorias,
     criarItem,
     editarItem,
@@ -429,9 +443,7 @@ function criarRepositorio(db, opcoes = {}) {
 function abrirRepositorio(caminho, opcoes = {}) {
   const db = abrirBanco(caminho);
 
-  if (opcoes.migrar !== false) {
-    aplicarMigracoes(db);
-  }
+  if (opcoes.migrar !== false) aplicarMigracoes(db);
 
   const repositorio = criarRepositorio(db, opcoes);
   repositorio.fechar = () => db.close();
