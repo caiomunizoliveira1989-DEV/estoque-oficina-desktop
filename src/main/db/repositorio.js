@@ -58,12 +58,23 @@ function traduzirErroSqlite(erro, contexto = 'item') {
   return erro;
 }
 
+/* Coluna marca entrou depois da v1. Em banco novo, o esquema ainda
+   nao a conhece, entao ela e criada aqui antes de qualquer escrita. */
+function garantirColunaMarca(db) {
+  const colunas = db.prepare('PRAGMA table_info(itens)').all();
+  const existe = colunas.some(function (coluna) {
+    return String(coluna.name).toLowerCase() === 'marca';
+  });
+
+  if (!existe) db.exec('ALTER TABLE itens ADD COLUMN marca TEXT');
+}
+
 function criarRepositorio(db, opcoes = {}) {
   const relogio = typeof opcoes.agora === 'function'
     ? opcoes.agora
     : () => new Date().toISOString();
 
-  const SQL_ITEM = 'SELECT id, categoria, descricao, unidade, estoque_minimo, ativo, criado_em, atualizado_em FROM itens WHERE UPPER(id) = ?';
+  const SQL_ITEM = 'SELECT id, categoria, descricao, marca, unidade, estoque_minimo, ativo, criado_em, atualizado_em FROM itens WHERE UPPER(id) = ?';
 
   function resolverCategoria(nome) {
     const limpo = texto(nome);
@@ -113,8 +124,6 @@ function criarRepositorio(db, opcoes = {}) {
     return limpo;
   }
 
-  /* Cria o nome novo, repointa itens e movimentos e so entao apaga o antigo.
-     Assim nao depende de ON UPDATE CASCADE. */
   function renomearCategoria(nomeAtual, novoNome) {
     const de = texto(nomeAtual);
     const para = texto(novoNome);
@@ -196,13 +205,14 @@ function criarRepositorio(db, opcoes = {}) {
       if (!descricao) throw new ErroNegocio('DESCRICAO_OBRIGATORIA', 'Informe a descricao.');
 
       const unidade = texto(dados.unidade) || 'UN';
+      const marca = texto(dados.marca) || null;
       const minimo = Number(dados.estoqueMinimo ?? dados.estoque_minimo ?? 0);
 
       try {
         db.prepare(`
-          INSERT INTO itens (id, categoria, descricao, unidade, estoque_minimo, ativo, criado_em)
-          VALUES (?, ?, ?, ?, ?, 1, ?)
-        `).run(id, categoria, descricao, unidade, minimo, carimbo);
+          INSERT INTO itens (id, categoria, descricao, marca, unidade, estoque_minimo, ativo, criado_em)
+          VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+        `).run(id, categoria, descricao, marca, unidade, minimo, carimbo);
       } catch (erro) {
         throw traduzirErroSqlite(erro);
       }
@@ -211,6 +221,7 @@ function criarRepositorio(db, opcoes = {}) {
         id,
         categoria,
         descricao,
+        marca,
         unidade,
         estoque_minimo: minimo,
         ativo: 1,
@@ -237,6 +248,7 @@ function criarRepositorio(db, opcoes = {}) {
       const descricao = dados.descricao === undefined ? atual.descricao : texto(dados.descricao);
       if (!descricao) throw new ErroNegocio('DESCRICAO_OBRIGATORIA', 'Informe a descricao.');
 
+      const marca = dados.marca === undefined ? atual.marca : (texto(dados.marca) || null);
       const unidade = dados.unidade === undefined ? atual.unidade : (texto(dados.unidade) || 'UN');
 
       const minimo = dados.estoqueMinimo === undefined && dados.estoque_minimo === undefined
@@ -246,9 +258,9 @@ function criarRepositorio(db, opcoes = {}) {
       try {
         db.prepare(`
           UPDATE itens
-             SET categoria = ?, descricao = ?, unidade = ?, estoque_minimo = ?, atualizado_em = ?
+             SET categoria = ?, descricao = ?, marca = ?, unidade = ?, estoque_minimo = ?, atualizado_em = ?
            WHERE id = ?
-        `).run(categoria, descricao, unidade, minimo, carimbo, id);
+        `).run(categoria, descricao, marca, unidade, minimo, carimbo, id);
       } catch (erro) {
         throw traduzirErroSqlite(erro);
       }
@@ -257,6 +269,7 @@ function criarRepositorio(db, opcoes = {}) {
         ...atual,
         categoria,
         descricao,
+        marca,
         unidade,
         estoque_minimo: minimo,
         atualizado_em: carimbo,
@@ -286,7 +299,6 @@ function criarRepositorio(db, opcoes = {}) {
     return emTransacao(db, () => {
       const item = exigirItemAtivo(idItem);
 
-      /* Saldo nunca fica negativo: consumo e exclusao exigem peca disponivel. */
       if (tipo === 'CONSUMO' || tipo === 'EXCLUSAO') {
         const disponivel = saldoDoItem(item.id);
 
@@ -348,7 +360,6 @@ function criarRepositorio(db, opcoes = {}) {
       const restante = saldo === undefined ? saldoDoItem(item.id) : Number(saldo);
       const lancados = [];
 
-      /* A baixa entra antes de desativar: item inativo nao aceita movimento. */
       if (Number.isFinite(restante) && restante !== 0) {
         const resultado = db.prepare(`
           INSERT INTO movimentos (id_item, tipo, quantidade, motivo, responsavel, categoria, descricao, data)
@@ -375,14 +386,14 @@ function criarRepositorio(db, opcoes = {}) {
     const filtro = texto(categoria) || null;
 
     return db.prepare(`
-      SELECT i.id, i.categoria, i.descricao, i.unidade, i.estoque_minimo,
+      SELECT i.id, i.categoria, i.descricao, i.marca, i.unidade, i.estoque_minimo,
              i.ativo, i.criado_em, i.atualizado_em,
              COALESCE(s.saldo, 0) AS saldo
         FROM itens i
         LEFT JOIN vw_saldos s ON s.id_item = i.id
        WHERE (? = 1 OR i.ativo = 1)
          AND (? IS NULL OR i.categoria = ? COLLATE NOCASE)
-       ORDER BY i.categoria COLLATE NOCASE, i.descricao COLLATE NOCASE
+       ORDER BY i.descricao COLLATE NOCASE, i.id COLLATE NOCASE
     `).all(incluirInativos ? 1 : 0, filtro, filtro);
   }
 
@@ -391,7 +402,7 @@ function criarRepositorio(db, opcoes = {}) {
     if (!alvo) return null;
 
     return db.prepare(`
-      SELECT i.id, i.categoria, i.descricao, i.unidade, i.estoque_minimo,
+      SELECT i.id, i.categoria, i.descricao, i.marca, i.unidade, i.estoque_minimo,
              i.ativo, i.criado_em, i.atualizado_em,
              COALESCE(s.saldo, 0) AS saldo
         FROM itens i
@@ -444,6 +455,8 @@ function abrirRepositorio(caminho, opcoes = {}) {
   const db = abrirBanco(caminho);
 
   if (opcoes.migrar !== false) aplicarMigracoes(db);
+
+  garantirColunaMarca(db);
 
   const repositorio = criarRepositorio(db, opcoes);
   repositorio.fechar = () => db.close();

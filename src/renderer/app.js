@@ -222,7 +222,7 @@ function itensVisiveis() {
   if (!termo) return estado.itens;
 
   return estado.itens.filter(function (i) {
-    return [i.id, i.descricao].some(function (v) {
+    return [i.id, i.descricao, i.marca].some(function (v) {
       return v && String(v).toLowerCase().indexOf(termo) !== -1;
     });
   });
@@ -252,7 +252,7 @@ function renderTabela() {
 
     tr.appendChild(el('td', 'codigo', item.id));
     tr.appendChild(el('td', 'qtd', String(item.saldo === undefined ? 0 : item.saldo)));
-    tr.appendChild(el('td', 'marca', '—'));
+    tr.appendChild(el('td', 'marca', item.marca || '—'));
     tr.appendChild(el('td', 'uso', item.descricao || '—'));
 
     const acoes = el('td', 'acoes');
@@ -339,6 +339,7 @@ async function acaoEditar(item) {
     campos: [
       { nome: 'categoria', rotulo: 'Categoria (aba)', tipo: 'select', opcoes: estado.categorias.map(function (c) { return c.nome; }), valor: item.categoria },
       { nome: 'descricao', rotulo: 'Uso / aplicacao', tipo: 'textarea', valor: item.descricao || '' },
+      { nome: 'marca', rotulo: 'Marca', valor: item.marca || '', placeholder: 'Tecfil, Wega, Mahle...' },
       { nome: 'unidade', rotulo: 'Unidade', valor: item.unidade || 'UN' },
       { nome: 'estoqueMinimo', rotulo: 'Estoque minimo', tipo: 'number', valor: String(item.estoque_minimo === undefined ? 0 : item.estoque_minimo) }
     ],
@@ -349,6 +350,7 @@ async function acaoEditar(item) {
       await pedir(api.editarItem(item.id, {
         categoria: v.categoria,
         descricao: d,
+        marca: v.marca,
         unidade: v.unidade,
         estoqueMinimo: num(v.estoqueMinimo) || 0
       }));
@@ -395,6 +397,7 @@ async function acaoNovoItem() {
     campos: [
       { nome: 'id', rotulo: 'Codigo do item', placeholder: 'PSL158' },
       { nome: 'descricao', rotulo: 'Uso / aplicacao', tipo: 'textarea', placeholder: 'UNO, PALIO, SIENA...' },
+      { nome: 'marca', rotulo: 'Marca', placeholder: 'Tecfil, Wega, Mahle...' },
       { nome: 'unidade', rotulo: 'Unidade', valor: 'UN' },
       { nome: 'estoqueMinimo', rotulo: 'Estoque minimo', tipo: 'number', valor: '0' },
       { nome: 'quantidade', rotulo: 'Quantidade inicial', tipo: 'number', valor: '0' }
@@ -413,6 +416,7 @@ async function acaoNovoItem() {
         id: codigo,
         categoria: estado.categoria,
         descricao: desc,
+        marca: v.marca,
         unidade: v.unidade,
         estoqueMinimo: num(v.estoqueMinimo) || 0
       }));
