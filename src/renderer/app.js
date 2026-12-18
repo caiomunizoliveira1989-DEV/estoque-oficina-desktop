@@ -6,7 +6,9 @@ const estado = {
   categorias: [],
   categoria: null,
   itens: [],
-  busca: ''
+  busca: '',
+  soPendentes: false,
+  ultimaEquivalencia: ''
 };
 
 function id(x) { return document.getElementById(x); }
@@ -23,6 +25,36 @@ function num(v) {
   if (!s) return NaN;
   const n = Number(s);
   return Number.isFinite(n) ? n : NaN;
+}
+
+function semAcento(v) {
+  return String(v === undefined || v === null ? '' : v)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function ehCategoriaFiltro(nome) {
+  return semAcento(nome).toUpperCase().indexOf('FILTRO') !== -1;
+}
+
+function abaTemEquivalencia() {
+  return ehCategoriaFiltro(estado.categoria);
+}
+
+function aplicarModoEquivalencia() {
+  const tem = abaTemEquivalencia();
+
+  const th = id('th-equiv');
+  if (th) th.hidden = !tem;
+
+  const caixa = id('caixa-pendentes');
+  if (caixa) caixa.hidden = !tem;
+
+  if (!tem && estado.soPendentes) {
+    estado.soPendentes = false;
+    const chk = id('so-pendentes');
+    if (chk) chk.checked = false;
+  }
 }
 
 async function pedir(promessa) {
@@ -50,12 +82,18 @@ function avisar(msg, tipo) {
   avisoTimer = setTimeout(function () { avisoEl.className = 'aviso'; }, 4000);
 }
 
+function localizarItem(idItem) {
+  for (let i = 0; i < estado.itens.length; i++) {
+    if (estado.itens[i].id === idItem) return estado.itens[i];
+  }
+  return null;
+}
+
 function abrirModal(op) {
   return new Promise(function (resolver) {
     const overlay = el('div', 'modal-overlay');
     const caixa = el('form', 'modal');
     caixa.appendChild(el('h3', 'modal-titulo', op.titulo));
-
     if (op.descricao) caixa.appendChild(el('p', 'modal-descricao', op.descricao));
 
     const corpo = el('div', 'modal-corpo');
@@ -145,7 +183,7 @@ function abrirModal(op) {
         overlay.remove();
         resolver(valores);
       } catch (erro) {
-        erroCaixa.textContent = erro.message || 'Não foi possível concluir.';
+        erroCaixa.textContent = erro.message || 'Nao foi possivel concluir.';
       } finally {
         confirmar.disabled = false;
       }
@@ -161,8 +199,8 @@ function abrirModal(op) {
 
 async function carregarCategorias() {
   estado.categorias = await pedir(api.listarCategorias());
-  const nomes = estado.categorias.map(function (c) { return c.nome; });
 
+  const nomes = estado.categorias.map(function (c) { return c.nome; });
   if (nomes.indexOf(estado.categoria) === -1) {
     estado.categoria = nomes.length ? nomes[0] : null;
   }
@@ -178,6 +216,7 @@ async function carregarItens() {
   }
 
   id('titulo-categoria').textContent = estado.categoria || 'Sem abas';
+  aplicarModoEquivalencia();
   renderKpis();
   renderTabela();
 }
@@ -192,7 +231,7 @@ function renderAbas() {
   nav.textContent = '';
 
   if (!estado.categorias.length) {
-    nav.appendChild(el('span', 'tab tab-vazia', 'Nenhuma aba — use "Nova Aba"'));
+    nav.appendChild(el('span', 'tab tab-vazia', 'Nenhuma aba - use "Nova Aba"'));
     return;
   }
 
@@ -218,14 +257,46 @@ function renderKpis() {
 }
 
 function itensVisiveis() {
-  const termo = estado.busca.trim().toLowerCase();
-  if (!termo) return estado.itens;
+  let lista = estado.itens;
 
-  return estado.itens.filter(function (i) {
-    return [i.id, i.descricao, i.marca].some(function (v) {
+  if (estado.soPendentes && abaTemEquivalencia()) {
+    lista = lista.filter(function (i) {
+      return !String(i.equivalencia || '').trim();
+    });
+  }
+
+  const termo = estado.busca.trim().toLowerCase();
+  if (!termo) return lista;
+
+  return lista.filter(function (i) {
+    return [i.id, i.descricao, i.uso, i.marca, i.equivalencia].some(function (v) {
       return v && String(v).toLowerCase().indexOf(termo) !== -1;
     });
   });
+}
+
+function celulaEquivalencia(item) {
+  const td = el('td', 'equiv');
+  const caixa = el('div', 'equiv-caixa');
+
+  const campo = el('input', 'equiv-campo');
+  campo.type = 'text';
+  campo.value = item.equivalencia || '';
+  campo.placeholder = 'Tecfil';
+  campo.autocomplete = 'off';
+  campo.dataset.equivCampo = item.id;
+
+  if (!String(item.equivalencia || '').trim()) campo.classList.add('is-pendente');
+
+  const botao = el('button', 'equiv-salvar', 'OK');
+  botao.type = 'button';
+  botao.dataset.equivSalvar = item.id;
+  botao.title = 'Salvar equivalencia';
+
+  caixa.appendChild(campo);
+  caixa.appendChild(botao);
+  td.appendChild(caixa);
+  return td;
 }
 
 function renderTabela() {
@@ -233,13 +304,22 @@ function renderTabela() {
   corpo.textContent = '';
 
   const lista = itensVisiveis();
+  const colunas = abaTemEquivalencia() ? 6 : 5;
 
   if (!lista.length) {
     const tr = el('tr');
-    const td = el('td', 'vazio', estado.busca
-      ? 'Nenhum item encontrado para essa busca.'
-      : (estado.categoria ? 'Nenhum item nesta aba ainda.' : 'Crie uma aba para começar.'));
-    td.colSpan = 5;
+    let textoVazio = 'Nenhum item nesta aba ainda.';
+
+    if (estado.soPendentes && abaTemEquivalencia()) {
+      textoVazio = 'Nenhum filtro pendente de equivalencia nesta aba.';
+    } else if (estado.busca) {
+      textoVazio = 'Nenhum item encontrado para essa busca.';
+    } else if (!estado.categoria) {
+      textoVazio = 'Crie uma aba para comecar.';
+    }
+
+    const td = el('td', 'vazio', textoVazio);
+    td.colSpan = colunas;
     tr.appendChild(td);
     corpo.appendChild(tr);
     return;
@@ -250,14 +330,19 @@ function renderTabela() {
     tr.dataset.item = item.id;
     if (Number(item.saldo || 0) <= 0) tr.classList.add('sem-saldo');
 
-    tr.appendChild(el('td', 'codigo', item.id));
+    tr.appendChild(el('td', 'codigo', item.descricao || item.id));
     tr.appendChild(el('td', 'qtd', String(item.saldo === undefined ? 0 : item.saldo)));
-    tr.appendChild(el('td', 'marca', item.marca || '—'));
-    tr.appendChild(el('td', 'uso', item.descricao || '—'));
+    tr.appendChild(el('td', 'marca', item.marca || '-'));
+
+    if (abaTemEquivalencia()) {
+      tr.appendChild(celulaEquivalencia(item));
+    }
+
+    tr.appendChild(el('td', 'uso', item.uso || '-'));
 
     const acoes = el('td', 'acoes');
     [['entrada', '+ Entrada', 'act act-in'],
-     ['saida', '- Saída', 'act act-out'],
+     ['saida', '- Saida', 'act act-out'],
      ['editar', 'Editar', 'act act-edit'],
      ['excluir', 'Excluir', 'act act-del']].forEach(function (d) {
       const b = el('button', d[2], d[1]);
@@ -271,20 +356,36 @@ function renderTabela() {
   });
 }
 
+async function salvarEquivalencia(item, campo) {
+  if (typeof api.definirEquivalencia !== 'function') {
+    throw new Error('O preload nao expoe definirEquivalencia. Atualize src/main/preload.js.');
+  }
+
+  const valor = String(campo.value || '').trim();
+  const r = await pedir(api.definirEquivalencia(item.id, valor));
+
+  item.equivalencia = String((r && r.equivalencia) || '').trim();
+  campo.value = item.equivalencia;
+  campo.classList.toggle('is-pendente', !item.equivalencia);
+
+  avisar('Equivalencia de ' + (item.descricao || item.id) + ': ' + (item.equivalencia || 'vazia') + '.');
+
+  if (estado.soPendentes) renderTabela();
+}
+
 async function acaoEntrada(item) {
   const ok = await abrirModal({
     titulo: 'Entrada de estoque',
-    descricao: item.id + ' — ' + (item.descricao || ''),
-    textoConfirmar: 'Lançar entrada',
+    descricao: (item.descricao || item.id) + ' - saldo atual: ' + Number(item.saldo || 0),
+    textoConfirmar: 'Lancar entrada',
     campos: [
       { nome: 'quantidade', rotulo: 'Quantidade', tipo: 'number', valor: '1', min: '1' },
-      { nome: 'motivo', rotulo: 'Motivo', placeholder: 'Compra, devolução, nota...' },
-      { nome: 'responsavel', rotulo: 'Responsável', placeholder: 'Opcional' }
+      { nome: 'motivo', rotulo: 'Motivo', placeholder: 'Compra, devolucao, nota...' },
+      { nome: 'responsavel', rotulo: 'Responsavel', placeholder: 'Opcional' }
     ],
     aoConfirmar: async function (v) {
       const q = num(v.quantidade);
       if (!(q > 0)) throw new Error('Informe uma quantidade maior que zero.');
-
       await pedir(api.registrarMovimento({
         idItem: item.id, tipo: 'ENTRADA', quantidade: q,
         motivo: v.motivo, responsavel: v.responsavel
@@ -293,7 +394,7 @@ async function acaoEntrada(item) {
   });
 
   if (!ok) return;
-  avisar('Entrada de ' + num(ok.quantidade) + ' em ' + item.id + '.');
+  avisar('Entrada de ' + num(ok.quantidade) + ' em ' + (item.descricao || item.id) + '.');
   await atualizarTudo();
 }
 
@@ -301,24 +402,23 @@ async function acaoSaida(item) {
   const disponivel = Number(item.saldo || 0);
 
   if (disponivel <= 0) {
-    avisar('Sem saldo em ' + item.id + '. Lance uma entrada antes.', 'erro');
+    avisar('Sem saldo em ' + (item.descricao || item.id) + '. Lance uma entrada antes.', 'erro');
     return;
   }
 
   const ok = await abrirModal({
-    titulo: 'Saída de estoque',
-    descricao: item.id + ' — saldo atual: ' + disponivel,
-    textoConfirmar: 'Lançar saída',
+    titulo: 'Saida de estoque',
+    descricao: (item.descricao || item.id) + ' - saldo atual: ' + disponivel,
+    textoConfirmar: 'Lancar saida',
     campos: [
-      { nome: 'quantidade', rotulo: 'Quantidade', tipo: 'number', valor: '1', min: '1', dica: 'Máximo: ' + disponivel },
+      { nome: 'quantidade', rotulo: 'Quantidade', tipo: 'number', valor: '1', min: '1', dica: 'Maximo: ' + disponivel },
       { nome: 'motivo', rotulo: 'Motivo', placeholder: 'Uso na oficina, venda, perda...' },
-      { nome: 'responsavel', rotulo: 'Responsável', placeholder: 'Opcional' }
+      { nome: 'responsavel', rotulo: 'Responsavel', placeholder: 'Opcional' }
     ],
     aoConfirmar: async function (v) {
       const q = num(v.quantidade);
       if (!(q > 0)) throw new Error('Informe uma quantidade maior que zero.');
-      if (q > disponivel) throw new Error('Saldo insuficiente. Disponível: ' + disponivel + '.');
-
+      if (q > disponivel) throw new Error('Saldo insuficiente. Disponivel: ' + disponivel + '.');
       await pedir(api.registrarMovimento({
         idItem: item.id, tipo: 'CONSUMO', quantidade: q,
         motivo: v.motivo, responsavel: v.responsavel
@@ -327,30 +427,33 @@ async function acaoSaida(item) {
   });
 
   if (!ok) return;
-  avisar('Saída de ' + num(ok.quantidade) + ' em ' + item.id + '.');
+  avisar('Saida de ' + num(ok.quantidade) + ' em ' + (item.descricao || item.id) + '.');
   await atualizarTudo();
 }
 
 async function acaoEditar(item) {
   const ok = await abrirModal({
     titulo: 'Editar item',
-    descricao: item.id,
+    descricao: 'Codigo: ' + (item.descricao || item.id),
     textoConfirmar: 'Salvar',
     campos: [
       { nome: 'categoria', rotulo: 'Categoria (aba)', tipo: 'select', opcoes: estado.categorias.map(function (c) { return c.nome; }), valor: item.categoria },
-      { nome: 'descricao', rotulo: 'Uso / aplicação', tipo: 'textarea', valor: item.descricao || '' },
+      { nome: 'codigo', rotulo: 'Codigo do item', valor: item.descricao || '' },
+      { nome: 'uso', rotulo: 'Uso / aplicacao', tipo: 'textarea', valor: item.uso || '', placeholder: 'UNO, PALIO, SIENA...' },
       { nome: 'marca', rotulo: 'Marca', valor: item.marca || '', placeholder: 'Tecfil, Wega, Mahle...' },
+      { nome: 'equivalencia', rotulo: 'Equivalencia Tecfil', valor: item.equivalencia || '', placeholder: 'PSL158' },
       { nome: 'unidade', rotulo: 'Unidade', valor: item.unidade || 'UN' },
-      { nome: 'estoqueMinimo', rotulo: 'Estoque mínimo', tipo: 'number', valor: String(item.estoque_minimo === undefined ? 0 : item.estoque_minimo) }
+      { nome: 'estoqueMinimo', rotulo: 'Estoque minimo', tipo: 'number', valor: String(item.estoque_minimo === undefined ? 0 : item.estoque_minimo) }
     ],
     aoConfirmar: async function (v) {
-      const d = String(v.descricao || '').trim();
-      if (!d) throw new Error('Informe o uso / aplicação.');
-
+      const codigo = String(v.codigo || '').trim();
+      if (!codigo) throw new Error('Informe o codigo do item.');
       await pedir(api.editarItem(item.id, {
         categoria: v.categoria,
-        descricao: d,
+        descricao: codigo,
+        uso: v.uso,
         marca: v.marca,
+        equivalencia: v.equivalencia,
         unidade: v.unidade,
         estoqueMinimo: num(v.estoqueMinimo) || 0
       }));
@@ -358,29 +461,28 @@ async function acaoEditar(item) {
   });
 
   if (!ok) return;
-  avisar('Item ' + item.id + ' atualizado.');
+  avisar('Item ' + String(ok.codigo) + ' atualizado.');
   await atualizarTudo();
 }
 
 async function acaoExcluir(item) {
   const ok = await abrirModal({
     titulo: 'Excluir item',
-    descricao: item.id + ' — saldo de ' + Number(item.saldo || 0) + ' será baixado e o item sai da aba.',
+    descricao: (item.descricao || item.id) + ' - saldo de ' + Number(item.saldo || 0) + ' sera baixado e o item sai da aba.',
     textoConfirmar: 'Excluir item',
     campos: [
-      { nome: 'motivo', rotulo: 'Motivo da exclusão', tipo: 'textarea', placeholder: 'Item descontinuado, cadastro errado...' },
-      { nome: 'responsavel', rotulo: 'Responsável', placeholder: 'Opcional' }
+      { nome: 'motivo', rotulo: 'Motivo da exclusao', tipo: 'textarea', placeholder: 'Item descontinuado, cadastro errado...' },
+      { nome: 'responsavel', rotulo: 'Responsavel', placeholder: 'Opcional' }
     ],
     aoConfirmar: async function (v) {
       const m = String(v.motivo || '').trim();
-      if (!m) throw new Error('Informe o motivo da exclusão.');
-
+      if (!m) throw new Error('Informe o motivo da exclusao.');
       await pedir(api.excluirItem(item.id, { motivo: m, responsavel: v.responsavel }));
     }
   });
 
   if (!ok) return;
-  avisar('Item ' + item.id + ' excluído.');
+  avisar('Item ' + (item.descricao || item.id) + ' excluido.');
   await atualizarTudo();
 }
 
@@ -395,55 +497,59 @@ async function acaoNovoItem() {
     descricao: 'Aba: ' + estado.categoria,
     textoConfirmar: 'Cadastrar',
     campos: [
-      { nome: 'id', rotulo: 'Código do item', placeholder: 'PSL158' },
-      { nome: 'descricao', rotulo: 'Uso / aplicação', tipo: 'textarea', placeholder: 'UNO, PALIO, SIENA...' },
+      { nome: 'codigo', rotulo: 'Codigo do item', placeholder: 'PSL158' },
+      { nome: 'uso', rotulo: 'Uso / aplicacao', tipo: 'textarea', placeholder: 'UNO, PALIO, SIENA...' },
       { nome: 'marca', rotulo: 'Marca', placeholder: 'Tecfil, Wega, Mahle...' },
+      { nome: 'equivalencia', rotulo: 'Equivalencia Tecfil', placeholder: 'PSL158', dica: 'Em branco: a regra preenche sozinha se a marca for Tecfil.' },
       { nome: 'unidade', rotulo: 'Unidade', valor: 'UN' },
-      { nome: 'estoqueMinimo', rotulo: 'Estoque mínimo', tipo: 'number', valor: '0' },
+      { nome: 'estoqueMinimo', rotulo: 'Estoque minimo', tipo: 'number', valor: '0' },
       { nome: 'quantidade', rotulo: 'Quantidade inicial', tipo: 'number', valor: '0' }
     ],
     aoConfirmar: async function (v) {
-      const codigo = String(v.id || '').trim().toUpperCase();
-      const desc = String(v.descricao || '').trim();
-
-      if (!codigo) throw new Error('Informe o código do item.');
-      if (!desc) throw new Error('Informe o uso / aplicação.');
+      const codigo = String(v.codigo || '').trim();
+      if (!codigo) throw new Error('Informe o codigo do item.');
 
       const q = num(v.quantidade);
-      if (!(q >= 0)) throw new Error('Quantidade inicial inválida.');
+      if (!(q >= 0)) throw new Error('Quantidade inicial invalida.');
 
-      await pedir(api.criarItem({
-        id: codigo,
+      const criado = await pedir(api.criarItem({
         categoria: estado.categoria,
-        descricao: desc,
+        descricao: codigo,
+        uso: v.uso,
         marca: v.marca,
+        equivalencia: v.equivalencia,
         unidade: v.unidade,
         estoqueMinimo: num(v.estoqueMinimo) || 0
       }));
 
       if (q > 0) {
         await pedir(api.registrarMovimento({
-          idItem: codigo, tipo: 'ENTRADA', quantidade: q, motivo: 'Carga inicial'
+          idItem: criado.id, tipo: 'ENTRADA', quantidade: q, motivo: 'Carga inicial'
         }));
       }
+
+      estado.ultimaEquivalencia = criado.equivalencia || '';
     }
   });
 
   if (!ok) return;
-  avisar('Item ' + String(ok.id).toUpperCase() + ' cadastrado.');
+
+  const eq = estado.ultimaEquivalencia;
+  estado.ultimaEquivalencia = '';
+
+  avisar('Item ' + String(ok.codigo).trim() + ' cadastrado' + (eq ? '. Equivalencia: ' + eq + '.' : '.'));
   await atualizarTudo();
 }
 
 async function acaoNovaAba() {
   const ok = await abrirModal({
     titulo: 'Nova aba',
-    descricao: 'Cada aba é uma categoria de peças.',
+    descricao: 'Cada aba e uma categoria de pecas.',
     textoConfirmar: 'Criar aba',
     campos: [{ nome: 'nome', rotulo: 'Nome da aba', placeholder: 'Filtro de ar' }],
     aoConfirmar: async function (v) {
       const nome = String(v.nome || '').trim();
       if (!nome) throw new Error('Informe o nome da aba.');
-
       await pedir(api.criarCategoria(nome));
       estado.categoria = nome;
     }
@@ -471,7 +577,6 @@ async function acaoRenomearAba() {
       const nome = String(v.nome || '').trim();
       if (!nome) throw new Error('Informe o nome da aba.');
       if (nome === atual) return;
-
       await pedir(api.renomearCategoria(atual, nome));
       estado.categoria = nome;
     }
@@ -492,7 +597,7 @@ async function acaoExcluirAba() {
 
   const ok = await abrirModal({
     titulo: 'Excluir aba',
-    descricao: 'A aba "' + alvo + '" será apagada. Só é permitido quando não tem nenhum item.',
+    descricao: 'A aba "' + alvo + '" sera apagada. So e permitido quando nao tem nenhum item.',
     textoConfirmar: 'Excluir aba',
     campos: [],
     aoConfirmar: async function () {
@@ -502,7 +607,7 @@ async function acaoExcluirAba() {
   });
 
   if (!ok) return;
-  avisar('Aba "' + alvo + '" excluída.');
+  avisar('Aba "' + alvo + '" excluida.');
   await atualizarTudo();
 }
 
@@ -521,7 +626,6 @@ async function acaoBackup() {
 async function acaoRestaurar() {
   const r = await pedir(api.restaurarJson());
   if (!r || !r.restaurado) return;
-
   avisar('Restaurado: ' + r.importados + ' item(ns), ' + r.criadas + ' aba(s), ' + r.ignorados + ' ignorado(s).');
   estado.categoria = null;
   await atualizarTudo();
@@ -542,6 +646,33 @@ const acoesGlobais = {
 
 function ligarEventos() {
   document.addEventListener('click', async function (e) {
+    const salvar = e.target.closest('[data-equiv-salvar]');
+
+    if (salvar) {
+      const item = localizarItem(salvar.dataset.equivSalvar);
+
+      if (!item) {
+        avisar('Item nao encontrado. Recarregue a aba.', 'erro');
+        return;
+      }
+
+      const linha = salvar.closest('tr');
+      const campo = linha ? linha.querySelector('.equiv-campo') : null;
+      if (!campo) return;
+
+      salvar.disabled = true;
+
+      try {
+        await salvarEquivalencia(item, campo);
+      } catch (erro) {
+        avisar(erro.message || 'Falha ao salvar equivalencia.', 'erro');
+      } finally {
+        salvar.disabled = false;
+      }
+
+      return;
+    }
+
     const alvo = e.target.closest('[data-action]');
     if (!alvo) return;
 
@@ -550,9 +681,9 @@ function ligarEventos() {
 
     try {
       if (linha && acoesLinha[acao]) {
-        const item = estado.itens.filter(function (i) { return i.id === linha.dataset.item; })[0];
+        const item = localizarItem(linha.dataset.item);
         if (!item) {
-          avisar('Item não encontrado. Recarregue a aba.', 'erro');
+          avisar('Item nao encontrado. Recarregue a aba.', 'erro');
           return;
         }
         await acoesLinha[acao](item);
@@ -561,35 +692,70 @@ function ligarEventos() {
 
       if (acoesGlobais[acao]) await acoesGlobais[acao]();
     } catch (erro) {
-      avisar(erro.message || 'Falha na operação.', 'erro');
+      avisar(erro.message || 'Falha na operacao.', 'erro');
     }
   });
 
-  document.querySelector('.tabs').addEventListener('click', async function (e) {
-    const aba = e.target.closest('.tab[data-categoria]');
-    if (!aba) return;
+  const corpo = id('corpo-tabela');
 
-    estado.categoria = aba.dataset.categoria;
-    estado.busca = '';
-    id('busca').value = '';
-    renderAbas();
+  if (corpo) {
+    corpo.addEventListener('keydown', async function (e) {
+      if (e.key !== 'Enter') return;
 
-    try {
-      await carregarItens();
-    } catch (erro) {
-      avisar(erro.message || 'Falha ao carregar a aba.', 'erro');
-    }
-  });
+      const campo = e.target.closest('.equiv-campo');
+      if (!campo) return;
+
+      e.preventDefault();
+
+      const item = localizarItem(campo.dataset.equivCampo);
+      if (!item) return;
+
+      try {
+        await salvarEquivalencia(item, campo);
+      } catch (erro) {
+        avisar(erro.message || 'Falha ao salvar equivalencia.', 'erro');
+      }
+    });
+  }
+
+  const abas = document.querySelector('.tabs');
+
+  if (abas) {
+    abas.addEventListener('click', async function (e) {
+      const aba = e.target.closest('.tab[data-categoria]');
+      if (!aba) return;
+
+      estado.categoria = aba.dataset.categoria;
+      estado.busca = '';
+      id('busca').value = '';
+      renderAbas();
+
+      try {
+        await carregarItens();
+      } catch (erro) {
+        avisar(erro.message || 'Falha ao carregar a aba.', 'erro');
+      }
+    });
+  }
 
   id('busca').addEventListener('input', function (e) {
     estado.busca = e.target.value;
     renderTabela();
   });
+
+  const pendentes = id('so-pendentes');
+
+  if (pendentes) {
+    pendentes.addEventListener('change', function (e) {
+      estado.soPendentes = !!e.target.checked;
+      renderTabela();
+    });
+  }
 }
 
 async function iniciar() {
   if (!api) {
-    avisar('Preload não carregado: a tela não acessa o banco.', 'erro');
+    avisar('Preload nao carregado: a tela nao acessa o banco.', 'erro');
     return;
   }
 
@@ -603,7 +769,7 @@ async function iniciar() {
   try {
     await atualizarTudo();
   } catch (erro) {
-    avisar('Não foi possível carregar: ' + erro.message, 'erro');
+    avisar('Nao foi possivel carregar: ' + erro.message, 'erro');
   }
 }
 

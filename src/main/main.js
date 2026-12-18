@@ -55,10 +55,18 @@ function campoCsv(valor) {
 
 function montarCsv(categoria) {
   const itens = repositorio.listarItens(categoria ? { categoria } : {});
-  const linhas = [['ITEM (CODIGO)', 'QUANTIDADE', 'USO / APLICACAO', 'UNIDADE', 'ESTOQUE MINIMO']];
+  const linhas = [['ITEM (CODIGO)', 'QUANTIDADE', 'MARCA', 'EQUIVALENCIA', 'USO / APLICACAO', 'UNIDADE', 'ESTOQUE MINIMO']];
 
   for (const item of itens) {
-    linhas.push([item.id, item.saldo, item.descricao || '', item.unidade || '', item.estoque_minimo === undefined ? 0 : item.estoque_minimo]);
+    linhas.push([
+      item.descricao || item.id,
+      item.saldo,
+      item.marca || '',
+      item.equivalencia || '',
+      item.uso || '',
+      item.unidade || '',
+      item.estoque_minimo === undefined ? 0 : item.estoque_minimo
+    ]);
   }
 
   return linhas.map((linha) => linha.map(campoCsv).join(';')).join('\r\n');
@@ -67,7 +75,7 @@ function montarCsv(categoria) {
 function montarBackup() {
   return {
     formato: 'estoque-desktop',
-    versao: 1,
+    versao: 3,
     geradoEm: new Date().toISOString(),
     categorias: repositorio.listarCategorias(),
     itens: repositorio.listarItens({ incluirInativos: true }),
@@ -156,7 +164,10 @@ async function importarBackup() {
         categoria: item.categoria,
         descricao: item.descricao || item.id,
         unidade: item.unidade,
-        estoqueMinimo: item.estoque_minimo
+        estoqueMinimo: item.estoque_minimo,
+        marca: item.marca,
+        equivalencia: item.equivalencia,
+        uso: item.uso
       });
     } catch (erro) {
       if (erro.codigo === 'DUPLICADO') {
@@ -195,6 +206,11 @@ function registrarIpc() {
   ipcMain.handle('itens:criar', responder((dados) => repositorio.criarItem(dados || {})));
   ipcMain.handle('itens:editar', responder((idItem, dados) => repositorio.editarItem(idItem, dados || {})));
   ipcMain.handle('itens:excluir', responder((idItem, opcoes) => repositorio.excluirItem(idItem, opcoes || {})));
+
+  ipcMain.handle('itens:equivalencia:definir',
+    responder((idItem, valor) => repositorio.atualizarEquivalencia(idItem, valor)));
+  ipcMain.handle('itens:equivalencia:pendentes',
+    responder((filtro) => repositorio.pendentesDeEquivalencia(filtro || {})));
 
   ipcMain.handle('movimentos:inserir', responder((plano) => repositorio.registrarPlano(plano)));
   ipcMain.handle('movimentos:do-item', responder((idItem, opcoes) => repositorio.movimentosDoItem(idItem, opcoes || {})));

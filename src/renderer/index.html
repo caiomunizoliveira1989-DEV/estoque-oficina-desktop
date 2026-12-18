@@ -38,6 +38,7 @@
         <h2 class="cat-title" id="titulo-categoria">Carregando...</h2>
         <button type="button" class="btn btn-sm" data-action="renomear-aba">Renomear</button>
         <button type="button" class="btn btn-sm btn-danger-ghost" data-action="excluir-aba">Excluir aba</button>
+        <label class="chk-pendentes" id="caixa-pendentes"><input type="checkbox" id="so-pendentes" /><span>Somente sem equival&ecirc;ncia</span></label>
       </div>
 
       <div class="toolbar-right">
@@ -77,18 +78,59 @@
               <th class="col-item">ITEM (CÓDIGO)</th>
               <th class="col-qtd">QUANTIDADE</th>
               <th class="col-marca">MARCA</th>
+              <th class="col-equiv" id="th-equiv">EQUIVAL&Ecirc;NCIA</th>
               <th class="col-uso">USO / APLICAÇÃO</th>
               <th class="col-acoes">AÇÕES DE ESTOQUE</th>
             </tr>
           </thead>
           <tbody id="corpo-tabela">
-            <tr><td colspan="5" class="vazio">Carregando...</td></tr>
+            <tr><td colspan="6" class="vazio">Carregando...</td></tr>
           </tbody>
         </table>
       </div>
     </section>
   </main>
 
+    <script id="captura-erros">
+    (function () {
+      function faixa(texto) {
+        var el = document.getElementById("aviso-falha");
+
+        if (!el) {
+          el = document.createElement("div");
+          el.id = "aviso-falha";
+          el.style.cssText = [
+            "position:fixed", "top:0", "left:0", "right:0", "z-index:99999",
+            "padding:10px 14px", "background:#b91c1c", "color:#fff",
+            "font:13px/1.45 Segoe UI,system-ui,sans-serif", "white-space:pre-wrap"
+          ].join(";");
+          document.body.appendChild(el);
+        }
+
+        el.textContent = el.textContent
+          ? el.textContent + " | " + texto
+          : "Falha: " + texto;
+      }
+
+      window.addEventListener("error", function (e) {
+        faixa((e.message || "erro") + " [" + (e.filename || "?") + ":" + (e.lineno || "?") + "]");
+      });
+
+      window.addEventListener("unhandledrejection", function (e) {
+        var m = e.reason;
+        faixa("promessa rejeitada: " + (m && m.message ? m.message : String(m)));
+      });
+
+      window.addEventListener("DOMContentLoaded", function () {
+        setTimeout(function () {
+          var corpo = document.body.innerText || "";
+          if (corpo.indexOf("Carregando") >= 0) {
+            faixa("a interface ainda esta em Carregando apos 5s — a inicializacao nao terminou");
+          }
+        }, 5000);
+      });
+    })();
+  </script>
   <script src="app.js" defer></script>
 </body>
 </html>

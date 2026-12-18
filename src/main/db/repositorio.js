@@ -12,6 +12,7 @@
 
 const { abrirBanco, aplicarMigracoes } = require('./esquema');
 const { aplicarV2 } = require('./migracoes-v2');
+const { aplicarV3 } = require('./migracoes-v3');
 
 const TIPOS = new Set(['ENTRADA', 'CONSUMO', 'AJUSTE', 'EXCLUSAO']);
 
@@ -109,7 +110,7 @@ function criarRepositorio(db, opcoes = {}) {
     : () => new Date().toISOString();
 
   const SQL_ITEM = `
-    SELECT id, categoria, descricao, unidade, estoque_minimo, ativo,
+    SELECT id, categoria, descricao, uso, unidade, estoque_minimo, ativo,
            marca, equivalencia, criado_em, atualizado_em
       FROM itens
      WHERE UPPER(id) = ?
@@ -168,6 +169,90 @@ function criarRepositorio(db, opcoes = {}) {
     return limpo;
   }
 
+  /* ---------- categorias: renomear e excluir ---------- */
+
+  /* Renomeia a categoria e propaga o novo nome para itens e movimentos. */
+  function renomearCategoria(atual, novo) {
+    const de = texto(atual);
+    const para = texto(novo);
+
+    if (!de) {
+      throw new ErroNegocio('CATEGORIA_OBRIGATORIA', 'Informe a categoria atual.');
+    }
+    if (!para) {
+      throw new ErroNegocio('CATEGORIA_OBRIGATORIA', 'Informe o novo nome da categoria.');
+    }
+
+    return emTransacao(db, () => {
+      const existe = db
+        .prepare('SELECT nome FROM categorias WHERE nome = ? COLLATE BINARY')
+        .get(de);
+
+      if (!existe) {
+        throw new ErroNegocio('CATEGORIA_INEXISTENTE', `A categoria "${de}" nao esta cadastrada.`);
+      }
+
+      if (de === para) return { de, para, itens: 0, movimentos: 0 };
+
+      const conflito = db
+        .prepare('SELECT nome FROM categorias WHERE nome = ? COLLATE NOCASE')
+        .get(para);
+
+      if (conflito) {
+        throw new ErroNegocio('CATEGORIA_DUPLICADA', `Ja existe a categoria "${conflito.nome}".`);
+      }
+
+      const carimbo = relogio();
+
+      db.prepare('UPDATE categorias SET nome = ? WHERE nome = ? COLLATE BINARY').run(para, de);
+
+      const itens = db
+        .prepare('UPDATE itens SET categoria = ?, atualizado_em = ? WHERE categoria = ? COLLATE BINARY')
+        .run(para, carimbo, de).changes;
+
+      /* movimentos antigos guardam o nome da epoca; atualiza para manter a busca coerente */
+      const movimentos = db
+        .prepare('UPDATE movimentos SET categoria = ? WHERE categoria = ? COLLATE BINARY')
+        .run(para, de).changes;
+
+      return { de, para, itens, movimentos };
+    });
+  }
+
+  /* Exclui a categoria somente quando nao ha nenhum item ativo nela. */
+  function excluirCategoria(nome) {
+    const alvo = texto(nome);
+
+    if (!alvo) {
+      throw new ErroNegocio('CATEGORIA_OBRIGATORIA', 'Informe o nome da categoria.');
+    }
+
+    return emTransacao(db, () => {
+      const existe = db
+        .prepare('SELECT nome FROM categorias WHERE nome = ? COLLATE BINARY')
+        .get(alvo);
+
+      if (!existe) {
+        throw new ErroNegocio('CATEGORIA_INEXISTENTE', `A categoria "${alvo}" nao esta cadastrada.`);
+      }
+
+      const ativos = db
+        .prepare('SELECT COUNT(*) AS n FROM itens WHERE categoria = ? COLLATE BINARY AND ativo = 1')
+        .get(alvo);
+
+      if (ativos && ativos.n > 0) {
+        throw new ErroNegocio(
+          'CATEGORIA_COM_ITENS',
+          `A categoria "${alvo}" tem ${ativos.n} item(ns) ativo(s). Mova ou exclua os itens antes.`
+        );
+      }
+
+      db.prepare('DELETE FROM categorias WHERE nome = ? COLLATE BINARY').run(alvo);
+
+      return { nome: alvo, excluida: true };
+    });
+  }
+
   /* ---------- itens ---------- */
 
   function proximoId() {
@@ -194,6 +279,7 @@ function criarRepositorio(db, opcoes = {}) {
         throw new ErroNegocio('DESCRICAO_OBRIGATORIA', 'Informe a descricao.');
       }
 
+      const uso = texto(dados.uso) || null;
       const marca = texto(dados.marca) || null;
       const equivalencia = resolverEquivalencia(categoria, marca, descricao, dados.equivalencia);
       const unidade = texto(dados.unidade) || 'UN';
@@ -202,9 +288,9 @@ function criarRepositorio(db, opcoes = {}) {
       try {
         db.prepare(`
           INSERT INTO itens
-            (id, categoria, descricao, unidade, estoque_minimo, ativo, marca, equivalencia, criado_em)
-          VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
-        `).run(id, categoria, descricao, unidade, minimo, marca, equivalencia, carimbo);
+            (id, categoria, descricao, uso, unidade, estoque_minimo, ativo, marca, equivalencia, criado_em)
+          VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+        `).run(id, categoria, descricao, uso, unidade, minimo, marca, equivalencia, carimbo);
       } catch (erro) {
         throw traduzirErroSqlite(erro);
       }
@@ -213,6 +299,7 @@ function criarRepositorio(db, opcoes = {}) {
         id,
         categoria,
         descricao,
+        uso,
         unidade,
         estoque_minimo: minimo,
         ativo: 1,
@@ -251,6 +338,10 @@ function criarRepositorio(db, opcoes = {}) {
         throw new ErroNegocio('DESCRICAO_OBRIGATORIA', 'Informe a descricao.');
       }
 
+      const uso = dados.uso === undefined
+        ? atual.uso
+        : (texto(dados.uso) || null);
+
       const unidade = dados.unidade === undefined
         ? atual.unidade
         : (texto(dados.unidade) || 'UN');
@@ -271,10 +362,10 @@ function criarRepositorio(db, opcoes = {}) {
       try {
         db.prepare(`
           UPDATE itens
-             SET categoria = ?, descricao = ?, unidade = ?, estoque_minimo = ?,
+             SET categoria = ?, descricao = ?, uso = ?, unidade = ?, estoque_minimo = ?,
                  marca = ?, equivalencia = ?, atualizado_em = ?
            WHERE id = ?
-        `).run(categoria, descricao, unidade, minimo, marca, equivalencia, carimbo, id);
+        `).run(categoria, descricao, uso, unidade, minimo, marca, equivalencia, carimbo, id);
       } catch (erro) {
         throw traduzirErroSqlite(erro);
       }
@@ -283,6 +374,7 @@ function criarRepositorio(db, opcoes = {}) {
         ...atual,
         categoria,
         descricao,
+        uso,
         unidade,
         estoque_minimo: minimo,
         marca,
@@ -464,7 +556,7 @@ function criarRepositorio(db, opcoes = {}) {
     const filtro = texto(categoria) || null;
 
     return db.prepare(`
-      SELECT i.id, i.categoria, i.descricao, i.unidade, i.estoque_minimo,
+      SELECT i.id, i.categoria, i.descricao, i.uso, i.unidade, i.estoque_minimo,
              i.ativo, i.marca, i.equivalencia, i.criado_em, i.atualizado_em,
              COALESCE(s.saldo, 0) AS saldo
         FROM itens i
@@ -480,7 +572,7 @@ function criarRepositorio(db, opcoes = {}) {
     if (!alvo) return null;
 
     return db.prepare(`
-      SELECT i.id, i.categoria, i.descricao, i.unidade, i.estoque_minimo,
+      SELECT i.id, i.categoria, i.descricao, i.uso, i.unidade, i.estoque_minimo,
              i.ativo, i.marca, i.equivalencia, i.criado_em, i.atualizado_em,
              COALESCE(s.saldo, 0) AS saldo
         FROM itens i
@@ -517,6 +609,8 @@ function criarRepositorio(db, opcoes = {}) {
     saldoDoItem,
     criarCategoria,
     listarCategorias,
+    renomearCategoria,
+    excluirCategoria,
     criarItem,
     editarItem,
     atualizarEquivalencia,
@@ -537,6 +631,7 @@ function abrirRepositorio(caminho, opcoes = {}) {
   if (opcoes.migrar !== false) {
     aplicarMigracoes(db);
     aplicarV2(db);
+    aplicarV3(db);
   }
 
   const repositorio = criarRepositorio(db, opcoes);

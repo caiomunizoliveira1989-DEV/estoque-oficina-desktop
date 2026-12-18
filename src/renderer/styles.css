@@ -335,3 +335,27 @@ tr.sem-saldo .qtd { color: var(--red); }
   .search { width: 200px; }
   .toolbar-right { width: 100%; }
 }
+/* ---------- coluna de equivalencia ---------- */
+th[hidden], label[hidden] { display: none !important; }
+.grid .col-equiv { width: 150px; }
+.grid td.equiv { padding-top: 4px; padding-bottom: 4px; }
+.equiv-caixa { display: flex; gap: 4px; align-items: center; }
+.equiv-campo {
+  flex: 1 1 auto; min-width: 0; padding: 4px 6px;
+  font: inherit; font-size: 12px; color: inherit;
+  border: 1px solid #cbd5e1; border-radius: 4px; background: #fff;
+}
+.equiv-campo:focus { outline: 2px solid rgba(37, 99, 235, 0.35); outline-offset: -1px; }
+.equiv-campo.is-pendente { border-color: #c2410c; background: #fff7ed; }
+.equiv-salvar {
+  flex: 0 0 auto; padding: 4px 7px; font-size: 11px; line-height: 1;
+  color: inherit; background: #fff; cursor: pointer;
+  border: 1px solid #cbd5e1; border-radius: 4px;
+}
+.equiv-salvar:hover { background: #f1f5f9; }
+.equiv-salvar:disabled { opacity: 0.5; cursor: default; }
+.chk-pendentes {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: #64748b; cursor: pointer; user-select: none;
+}
+.chk-pendentes input { margin: 0; }

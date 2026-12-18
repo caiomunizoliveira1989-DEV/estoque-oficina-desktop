@@ -1,26 +1,54 @@
-'use strict';
+﻿'use strict';
+
+/*************************************************************
+ * PRELOAD — PONTE ENTRE RENDERER E MAIN
+ * Arquivo: src/main/preload.js
+ *
+ * Expoe window.estoque com API PLANA, exatamente como o app.js
+ * chama: api.listarCategorias(), api.registrarMovimento(), ...
+ *
+ * CRITICO: NAO expor window.api. O app.js declara
+ * "const api = window.estoque" no escopo global, e uma
+ * propriedade global "api" criada pelo contextBridge faz o
+ * JavaScript lancar "Identifier 'api' has already been declared",
+ * descartando o arquivo inteiro antes de executar.
+ *************************************************************/
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('estoque', {
-  caminhoBanco: () => ipcRenderer.invoke('banco:caminho'),
+const chamar = (canal, ...args) => ipcRenderer.invoke(canal, ...args);
 
-  listarCategorias: () => ipcRenderer.invoke('categorias:listar'),
-  criarCategoria: (nome) => ipcRenderer.invoke('categorias:criar', nome),
-  renomearCategoria: (atual, novo) => ipcRenderer.invoke('categorias:renomear', atual, novo),
-  excluirCategoria: (nome) => ipcRenderer.invoke('categorias:excluir', nome),
+const estoque = {
+  /* banco */
+  caminhoBanco: () => chamar('banco:caminho'),
 
-  listarItens: (filtro) => ipcRenderer.invoke('itens:listar', filtro),
-  criarItem: (dados) => ipcRenderer.invoke('itens:criar', dados),
-  editarItem: (idItem, dados) => ipcRenderer.invoke('itens:editar', idItem, dados),
-  excluirItem: (idItem, opcoes) => ipcRenderer.invoke('itens:excluir', idItem, opcoes),
+  /* categorias */
+  listarCategorias: () => chamar('categorias:listar'),
+  criarCategoria: (nome) => chamar('categorias:criar', nome),
+  renomearCategoria: (atual, novo) => chamar('categorias:renomear', atual, novo),
+  excluirCategoria: (nome) => chamar('categorias:excluir', nome),
 
-  registrarMovimento: (plano) => ipcRenderer.invoke('movimentos:inserir', plano),
-  movimentosDoItem: (idItem, opcoes) => ipcRenderer.invoke('movimentos:do-item', idItem, opcoes),
+  /* itens */
+  listarItens: (filtro) => chamar('itens:listar', filtro),
+  criarItem: (dados) => chamar('itens:criar', dados),
+  editarItem: (idItem, dados) => chamar('itens:editar', idItem, dados),
+  excluirItem: (idItem, opcoes) => chamar('itens:excluir', idItem, opcoes),
 
-  exportarCsv: (categoria) => ipcRenderer.invoke('arquivo:exportar-csv', categoria),
-  backupJson: () => ipcRenderer.invoke('arquivo:backup'),
-  restaurarJson: () => ipcRenderer.invoke('arquivo:restaurar'),
+  /* equivalencia Tecfil */
+  definirEquivalencia: (idItem, valor) => chamar('itens:equivalencia:definir', idItem, valor),
+  pendentesDeEquivalencia: (filtro) => chamar('itens:equivalencia:pendentes', filtro),
 
-  sair: () => ipcRenderer.invoke('app:sair')
-});
+  /* movimentos */
+  registrarMovimento: (plano) => chamar('movimentos:inserir', plano),
+  movimentosDoItem: (idItem, opcoes) => chamar('movimentos:do-item', idItem, opcoes),
+
+  /* arquivos */
+  exportarCsv: (categoria) => chamar('arquivo:exportar-csv', categoria),
+  backupJson: () => chamar('arquivo:backup'),
+  restaurarJson: () => chamar('arquivo:restaurar'),
+
+  /* app */
+  sair: () => chamar('app:sair')
+};
+
+contextBridge.exposeInMainWorld('estoque', estoque);
