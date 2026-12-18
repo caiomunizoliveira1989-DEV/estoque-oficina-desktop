@@ -22,3 +22,14 @@ Thumbs.db
 *.db
 *.db-wal
 *.db-shm
+
+# dados locais de estoque (nunca versionar)
+*.xlsx
+*.xls
+*.db
+*.db-wal
+*.db-shm
+*.bak
+estoque-equivalencia.csv
+previa-exportacao.csv
+previa-backup.json
