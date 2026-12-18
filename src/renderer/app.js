@@ -145,7 +145,7 @@ function abrirModal(op) {
         overlay.remove();
         resolver(valores);
       } catch (erro) {
-        erroCaixa.textContent = erro.message || 'Nao foi possivel concluir.';
+        erroCaixa.textContent = erro.message || 'Não foi possível concluir.';
       } finally {
         confirmar.disabled = false;
       }
@@ -238,7 +238,7 @@ function renderTabela() {
     const tr = el('tr');
     const td = el('td', 'vazio', estado.busca
       ? 'Nenhum item encontrado para essa busca.'
-      : (estado.categoria ? 'Nenhum item nesta aba ainda.' : 'Crie uma aba para comecar.'));
+      : (estado.categoria ? 'Nenhum item nesta aba ainda.' : 'Crie uma aba para começar.'));
     td.colSpan = 5;
     tr.appendChild(td);
     corpo.appendChild(tr);
@@ -275,11 +275,11 @@ async function acaoEntrada(item) {
   const ok = await abrirModal({
     titulo: 'Entrada de estoque',
     descricao: item.id + ' — ' + (item.descricao || ''),
-    textoConfirmar: 'Lancar entrada',
+    textoConfirmar: 'Lançar entrada',
     campos: [
       { nome: 'quantidade', rotulo: 'Quantidade', tipo: 'number', valor: '1', min: '1' },
-      { nome: 'motivo', rotulo: 'Motivo', placeholder: 'Compra, devolucao, nota...' },
-      { nome: 'responsavel', rotulo: 'Responsavel', placeholder: 'Opcional' }
+      { nome: 'motivo', rotulo: 'Motivo', placeholder: 'Compra, devolução, nota...' },
+      { nome: 'responsavel', rotulo: 'Responsável', placeholder: 'Opcional' }
     ],
     aoConfirmar: async function (v) {
       const q = num(v.quantidade);
@@ -308,16 +308,16 @@ async function acaoSaida(item) {
   const ok = await abrirModal({
     titulo: 'Saída de estoque',
     descricao: item.id + ' — saldo atual: ' + disponivel,
-    textoConfirmar: 'Lancar saida',
+    textoConfirmar: 'Lançar saída',
     campos: [
-      { nome: 'quantidade', rotulo: 'Quantidade', tipo: 'number', valor: '1', min: '1', dica: 'Maximo: ' + disponivel },
+      { nome: 'quantidade', rotulo: 'Quantidade', tipo: 'number', valor: '1', min: '1', dica: 'Máximo: ' + disponivel },
       { nome: 'motivo', rotulo: 'Motivo', placeholder: 'Uso na oficina, venda, perda...' },
-      { nome: 'responsavel', rotulo: 'Responsavel', placeholder: 'Opcional' }
+      { nome: 'responsavel', rotulo: 'Responsável', placeholder: 'Opcional' }
     ],
     aoConfirmar: async function (v) {
       const q = num(v.quantidade);
       if (!(q > 0)) throw new Error('Informe uma quantidade maior que zero.');
-      if (q > disponivel) throw new Error('Saldo insuficiente. Disponivel: ' + disponivel + '.');
+      if (q > disponivel) throw new Error('Saldo insuficiente. Disponível: ' + disponivel + '.');
 
       await pedir(api.registrarMovimento({
         idItem: item.id, tipo: 'CONSUMO', quantidade: q,
@@ -327,7 +327,7 @@ async function acaoSaida(item) {
   });
 
   if (!ok) return;
-  avisar('Saida de ' + num(ok.quantidade) + ' em ' + item.id + '.');
+  avisar('Saída de ' + num(ok.quantidade) + ' em ' + item.id + '.');
   await atualizarTudo();
 }
 
@@ -338,14 +338,14 @@ async function acaoEditar(item) {
     textoConfirmar: 'Salvar',
     campos: [
       { nome: 'categoria', rotulo: 'Categoria (aba)', tipo: 'select', opcoes: estado.categorias.map(function (c) { return c.nome; }), valor: item.categoria },
-      { nome: 'descricao', rotulo: 'Uso / aplicacao', tipo: 'textarea', valor: item.descricao || '' },
+      { nome: 'descricao', rotulo: 'Uso / aplicação', tipo: 'textarea', valor: item.descricao || '' },
       { nome: 'marca', rotulo: 'Marca', valor: item.marca || '', placeholder: 'Tecfil, Wega, Mahle...' },
       { nome: 'unidade', rotulo: 'Unidade', valor: item.unidade || 'UN' },
-      { nome: 'estoqueMinimo', rotulo: 'Estoque minimo', tipo: 'number', valor: String(item.estoque_minimo === undefined ? 0 : item.estoque_minimo) }
+      { nome: 'estoqueMinimo', rotulo: 'Estoque mínimo', tipo: 'number', valor: String(item.estoque_minimo === undefined ? 0 : item.estoque_minimo) }
     ],
     aoConfirmar: async function (v) {
       const d = String(v.descricao || '').trim();
-      if (!d) throw new Error('Informe o uso / aplicacao.');
+      if (!d) throw new Error('Informe o uso / aplicação.');
 
       await pedir(api.editarItem(item.id, {
         categoria: v.categoria,
@@ -365,22 +365,22 @@ async function acaoEditar(item) {
 async function acaoExcluir(item) {
   const ok = await abrirModal({
     titulo: 'Excluir item',
-    descricao: item.id + ' — saldo de ' + Number(item.saldo || 0) + ' sera baixado e o item sai da aba.',
+    descricao: item.id + ' — saldo de ' + Number(item.saldo || 0) + ' será baixado e o item sai da aba.',
     textoConfirmar: 'Excluir item',
     campos: [
-      { nome: 'motivo', rotulo: 'Motivo da exclusao', tipo: 'textarea', placeholder: 'Item descontinuado, cadastro errado...' },
-      { nome: 'responsavel', rotulo: 'Responsavel', placeholder: 'Opcional' }
+      { nome: 'motivo', rotulo: 'Motivo da exclusão', tipo: 'textarea', placeholder: 'Item descontinuado, cadastro errado...' },
+      { nome: 'responsavel', rotulo: 'Responsável', placeholder: 'Opcional' }
     ],
     aoConfirmar: async function (v) {
       const m = String(v.motivo || '').trim();
-      if (!m) throw new Error('Informe o motivo da exclusao.');
+      if (!m) throw new Error('Informe o motivo da exclusão.');
 
       await pedir(api.excluirItem(item.id, { motivo: m, responsavel: v.responsavel }));
     }
   });
 
   if (!ok) return;
-  avisar('Item ' + item.id + ' excluido.');
+  avisar('Item ' + item.id + ' excluído.');
   await atualizarTudo();
 }
 
@@ -395,22 +395,22 @@ async function acaoNovoItem() {
     descricao: 'Aba: ' + estado.categoria,
     textoConfirmar: 'Cadastrar',
     campos: [
-      { nome: 'id', rotulo: 'Codigo do item', placeholder: 'PSL158' },
-      { nome: 'descricao', rotulo: 'Uso / aplicacao', tipo: 'textarea', placeholder: 'UNO, PALIO, SIENA...' },
+      { nome: 'id', rotulo: 'Código do item', placeholder: 'PSL158' },
+      { nome: 'descricao', rotulo: 'Uso / aplicação', tipo: 'textarea', placeholder: 'UNO, PALIO, SIENA...' },
       { nome: 'marca', rotulo: 'Marca', placeholder: 'Tecfil, Wega, Mahle...' },
       { nome: 'unidade', rotulo: 'Unidade', valor: 'UN' },
-      { nome: 'estoqueMinimo', rotulo: 'Estoque minimo', tipo: 'number', valor: '0' },
+      { nome: 'estoqueMinimo', rotulo: 'Estoque mínimo', tipo: 'number', valor: '0' },
       { nome: 'quantidade', rotulo: 'Quantidade inicial', tipo: 'number', valor: '0' }
     ],
     aoConfirmar: async function (v) {
       const codigo = String(v.id || '').trim().toUpperCase();
       const desc = String(v.descricao || '').trim();
 
-      if (!codigo) throw new Error('Informe o codigo do item.');
-      if (!desc) throw new Error('Informe o uso / aplicacao.');
+      if (!codigo) throw new Error('Informe o código do item.');
+      if (!desc) throw new Error('Informe o uso / aplicação.');
 
       const q = num(v.quantidade);
-      if (!(q >= 0)) throw new Error('Quantidade inicial invalida.');
+      if (!(q >= 0)) throw new Error('Quantidade inicial inválida.');
 
       await pedir(api.criarItem({
         id: codigo,
@@ -437,7 +437,7 @@ async function acaoNovoItem() {
 async function acaoNovaAba() {
   const ok = await abrirModal({
     titulo: 'Nova aba',
-    descricao: 'Cada aba e uma categoria de pecas.',
+    descricao: 'Cada aba é uma categoria de peças.',
     textoConfirmar: 'Criar aba',
     campos: [{ nome: 'nome', rotulo: 'Nome da aba', placeholder: 'Filtro de ar' }],
     aoConfirmar: async function (v) {
@@ -492,7 +492,7 @@ async function acaoExcluirAba() {
 
   const ok = await abrirModal({
     titulo: 'Excluir aba',
-    descricao: 'A aba "' + alvo + '" sera apagada. So e permitido quando nao tem nenhum item.',
+    descricao: 'A aba "' + alvo + '" será apagada. Só é permitido quando não tem nenhum item.',
     textoConfirmar: 'Excluir aba',
     campos: [],
     aoConfirmar: async function () {
@@ -502,7 +502,7 @@ async function acaoExcluirAba() {
   });
 
   if (!ok) return;
-  avisar('Aba "' + alvo + '" excluida.');
+  avisar('Aba "' + alvo + '" excluída.');
   await atualizarTudo();
 }
 
@@ -552,7 +552,7 @@ function ligarEventos() {
       if (linha && acoesLinha[acao]) {
         const item = estado.itens.filter(function (i) { return i.id === linha.dataset.item; })[0];
         if (!item) {
-          avisar('Item nao encontrado. Recarregue a aba.', 'erro');
+          avisar('Item não encontrado. Recarregue a aba.', 'erro');
           return;
         }
         await acoesLinha[acao](item);
@@ -561,7 +561,7 @@ function ligarEventos() {
 
       if (acoesGlobais[acao]) await acoesGlobais[acao]();
     } catch (erro) {
-      avisar(erro.message || 'Falha na operacao.', 'erro');
+      avisar(erro.message || 'Falha na operação.', 'erro');
     }
   });
 
@@ -589,7 +589,7 @@ function ligarEventos() {
 
 async function iniciar() {
   if (!api) {
-    avisar('Preload nao carregado: a tela nao acessa o banco.', 'erro');
+    avisar('Preload não carregado: a tela não acessa o banco.', 'erro');
     return;
   }
 
@@ -603,7 +603,7 @@ async function iniciar() {
   try {
     await atualizarTudo();
   } catch (erro) {
-    avisar('Nao foi possivel carregar: ' + erro.message, 'erro');
+    avisar('Não foi possível carregar: ' + erro.message, 'erro');
   }
 }
 
