@@ -5,8 +5,6 @@ const estado = {
   categoria: null,
   itens: [],
   busca: '',
-  soPendentes: false,
-  ultimaEquivalencia: '',
   importando: false
 };
 function id(x) { return document.getElementById(x); }
@@ -29,21 +27,6 @@ function semAcento(v) {
 }
 function ehCategoriaFiltro(nome) {
   return semAcento(nome).toUpperCase().indexOf('FILTRO') !== -1;
-}
-function abaTemEquivalencia() {
-  return ehCategoriaFiltro(estado.categoria);
-}
-function aplicarModoEquivalencia() {
-  const tem = abaTemEquivalencia();
-  const th = id('th-equiv');
-  if (th) th.hidden = !tem;
-  const caixa = id('caixa-pendentes');
-  if (caixa) caixa.hidden = !tem;
-  if (!tem && estado.soPendentes) {
-    estado.soPendentes = false;
-    const chk = id('so-pendentes');
-    if (chk) chk.checked = false;
-  }
 }
 async function pedir(promessa) {
   const r = await promessa;
@@ -287,7 +270,6 @@ async function carregarItens() {
     estado.itens = await pedir(api.listarItens({ categoria: estado.categoria }));
   }
   id('titulo-categoria').textContent = estado.categoria || 'Sem abas';
-  aplicarModoEquivalencia();
   renderKpis();
   renderTabela();
 }
@@ -322,49 +304,23 @@ function renderKpis() {
 }
 function itensVisiveis() {
   let lista = estado.itens;
-  if (estado.soPendentes && abaTemEquivalencia()) {
-    lista = lista.filter(function (i) {
-      return !String(i.equivalencia || '').trim();
-    });
-  }
   const termo = estado.busca.trim().toLowerCase();
   if (!termo) return lista;
   return lista.filter(function (i) {
-    return [i.id, i.descricao, i.uso, i.marca, i.equivalencia].some(function (v) {
+    return [i.id, i.descricao, i.uso, i.marca].some(function (v) {
       return v && String(v).toLowerCase().indexOf(termo) !== -1;
     });
   });
-}
-function celulaEquivalencia(item) {
-  const td = el('td', 'equiv');
-  const caixa = el('div', 'equiv-caixa');
-  const campo = el('input', 'equiv-campo');
-  campo.type = 'text';
-  campo.value = item.equivalencia || '';
-  campo.placeholder = 'Tecfil';
-  campo.autocomplete = 'off';
-  campo.dataset.equivCampo = item.id;
-  if (!String(item.equivalencia || '').trim()) campo.classList.add('is-pendente');
-  const botao = el('button', 'equiv-salvar', 'OK');
-  botao.type = 'button';
-  botao.dataset.equivSalvar = item.id;
-  botao.title = 'Salvar equivalência';
-  caixa.appendChild(campo);
-  caixa.appendChild(botao);
-  td.appendChild(caixa);
-  return td;
 }
 function renderTabela() {
   const corpo = id('corpo-tabela');
   corpo.textContent = '';
   const lista = itensVisiveis();
-  const colunas = abaTemEquivalencia() ? 6 : 5;
+  const colunas = 5;
   if (!lista.length) {
     const tr = el('tr');
     let textoVazio = 'Nenhum item nesta aba ainda.';
-    if (estado.soPendentes && abaTemEquivalencia()) {
-      textoVazio = 'Nenhum filtro pendente de equivalência nesta aba.';
-    } else if (estado.busca) {
+    if (estado.busca) {
       textoVazio = 'Nenhum item encontrado para essa busca.';
     } else if (!estado.categoria) {
       textoVazio = 'Crie uma aba para começar.';
@@ -382,9 +338,6 @@ function renderTabela() {
     tr.appendChild(el('td', 'codigo', item.descricao || item.id));
     tr.appendChild(el('td', 'qtd', String(item.saldo === undefined ? 0 : item.saldo)));
     tr.appendChild(el('td', 'marca', item.marca || '-'));
-    if (abaTemEquivalencia()) {
-      tr.appendChild(celulaEquivalencia(item));
-    }
     tr.appendChild(el('td', 'uso', item.uso || '-'));
     const acoes = el('td', 'acoes');
     [['entrada', '+ Entrada', 'act act-in'],
@@ -399,18 +352,6 @@ function renderTabela() {
     tr.appendChild(acoes);
     corpo.appendChild(tr);
   });
-}
-async function salvarEquivalencia(item, campo) {
-  if (typeof api.definirEquivalencia !== 'function') {
-    throw new Error('O preload não expõe definirEquivalencia. Atualize src/main/preload.js.');
-  }
-  const valor = String(campo.value || '').trim();
-  const r = await pedir(api.definirEquivalencia(item.id, valor));
-  item.equivalencia = String((r && r.equivalencia) || '').trim();
-  campo.value = item.equivalencia;
-  campo.classList.toggle('is-pendente', !item.equivalencia);
-  avisar('Equivalência de ' + (item.descricao || item.id) + ': ' + (item.equivalencia || 'vazia') + '.');
-  if (estado.soPendentes) renderTabela();
 }
 async function acaoEntrada(item) {
   const ok = await abrirModal({
@@ -474,7 +415,6 @@ async function acaoEditar(item) {
       { nome: 'codigo', rotulo: 'Código do item', valor: item.descricao || '' },
       { nome: 'uso', rotulo: 'Uso / aplicação', tipo: 'textarea', valor: item.uso || '', placeholder: 'UNO, PALIO, SIENA...' },
       { nome: 'marca', rotulo: 'Marca', valor: item.marca || '', placeholder: 'Tecfil, Wega, Mahle...' },
-      { nome: 'equivalencia', rotulo: 'Equivalência Tecfil', valor: item.equivalencia || '', placeholder: 'PSL158' },
       { nome: 'unidade', rotulo: 'Unidade', valor: item.unidade || 'UN' },
       { nome: 'estoqueMinimo', rotulo: 'Estoque mínimo', tipo: 'number', valor: String(item.estoque_minimo === undefined ? 0 : item.estoque_minimo) }
     ],
@@ -486,7 +426,6 @@ async function acaoEditar(item) {
         descricao: codigo,
         uso: v.uso,
         marca: v.marca,
-        equivalencia: v.equivalencia,
         unidade: v.unidade,
         estoqueMinimo: num(v.estoqueMinimo) || 0
       }));
@@ -528,7 +467,6 @@ async function acaoNovoItem() {
       { nome: 'codigo', rotulo: 'Código do item', placeholder: 'PSL158' },
       { nome: 'uso', rotulo: 'Uso / aplicação', tipo: 'textarea', placeholder: 'UNO, PALIO, SIENA...' },
       { nome: 'marca', rotulo: 'Marca', placeholder: 'Tecfil, Wega, Mahle...' },
-      { nome: 'equivalencia', rotulo: 'Equivalência Tecfil', placeholder: 'PSL158', dica: 'Em branco: a regra preenche sozinha se a marca for Tecfil.' },
       { nome: 'unidade', rotulo: 'Unidade', valor: 'UN' },
       { nome: 'estoqueMinimo', rotulo: 'Estoque mínimo', tipo: 'number', valor: '0' },
       { nome: 'quantidade', rotulo: 'Quantidade inicial', tipo: 'number', valor: '0' }
@@ -543,7 +481,6 @@ async function acaoNovoItem() {
         descricao: codigo,
         uso: v.uso,
         marca: v.marca,
-        equivalencia: v.equivalencia,
         unidade: v.unidade,
         estoqueMinimo: num(v.estoqueMinimo) || 0
       }));
@@ -552,13 +489,10 @@ async function acaoNovoItem() {
           idItem: criado.id, tipo: 'ENTRADA', quantidade: q, motivo: 'Carga inicial'
         }));
       }
-      estado.ultimaEquivalencia = criado.equivalencia || '';
     }
   });
   if (!ok) return;
-  const eq = estado.ultimaEquivalencia;
-  estado.ultimaEquivalencia = '';
-  avisar('Item ' + String(ok.codigo).trim() + ' cadastrado' + (eq ? '. Equivalência: ' + eq + '.' : '.'));
+  avisar('Item ' + String(ok.codigo).trim() + ' cadastrado.');
   await atualizarTudo();
 }
 async function acaoNovaAba() {
@@ -704,26 +638,6 @@ const acoesGlobais = {
 };
 function ligarEventos() {
   document.addEventListener('click', async function (e) {
-    const salvar = e.target.closest('[data-equiv-salvar]');
-    if (salvar) {
-      const item = localizarItem(salvar.dataset.equivSalvar);
-      if (!item) {
-        avisar('Item não encontrado. Recarregue a aba.', 'erro');
-        return;
-      }
-      const linha = salvar.closest('tr');
-      const campo = linha ? linha.querySelector('.equiv-campo') : null;
-      if (!campo) return;
-      salvar.disabled = true;
-      try {
-        await salvarEquivalencia(item, campo);
-      } catch (erro) {
-        avisar(erro.message || 'Falha ao salvar equivalência.', 'erro');
-      } finally {
-        salvar.disabled = false;
-      }
-      return;
-    }
     const alvo = e.target.closest('[data-action]');
     if (!alvo) return;
     const acao = alvo.dataset.action;
@@ -743,22 +657,6 @@ function ligarEventos() {
       avisar(erro.message || 'Falha na operação.', 'erro');
     }
   });
-  const corpo = id('corpo-tabela');
-  if (corpo) {
-    corpo.addEventListener('keydown', async function (e) {
-      if (e.key !== 'Enter') return;
-      const campo = e.target.closest('.equiv-campo');
-      if (!campo) return;
-      e.preventDefault();
-      const item = localizarItem(campo.dataset.equivCampo);
-      if (!item) return;
-      try {
-        await salvarEquivalencia(item, campo);
-      } catch (erro) {
-        avisar(erro.message || 'Falha ao salvar equivalência.', 'erro');
-      }
-    });
-  }
   const abas = document.querySelector('.tabs');
   if (abas) {
     abas.addEventListener('click', async function (e) {
@@ -779,13 +677,6 @@ function ligarEventos() {
     estado.busca = e.target.value;
     renderTabela();
   });
-  const pendentes = id('so-pendentes');
-  if (pendentes) {
-    pendentes.addEventListener('change', function (e) {
-      estado.soPendentes = !!e.target.checked;
-      renderTabela();
-    });
-  }
 }
 async function iniciar() {
   if (!api) {

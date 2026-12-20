@@ -91,13 +91,12 @@ function campoCsv(valor) {
 }
 function montarCsv(categoria) {
   const itens = repositorio.listarItens(categoria ? { categoria } : {});
-  const linhas = [['ITEM (CODIGO)', 'QUANTIDADE', 'MARCA', 'EQUIVALENCIA', 'USO / APLICACAO', 'UNIDADE', 'ESTOQUE MINIMO']];
+  const linhas = [['ITEM (CODIGO)', 'QUANTIDADE', 'MARCA', 'USO / APLICACAO', 'UNIDADE', 'ESTOQUE MINIMO']];
   for (const item of itens) {
     linhas.push([
       item.descricao || item.id,
       item.saldo,
       item.marca || '',
-      item.equivalencia || '',
       item.uso || '',
       item.unidade || '',
       item.estoque_minimo === undefined ? 0 : item.estoque_minimo
@@ -713,10 +712,6 @@ ipcMain.handle('auditoria:listar', (evento, filtro) => {
   ipcMain.handle('itens:criar', responder((dados) => repositorio.criarItem(dados || {})));
   ipcMain.handle('itens:editar', responder((idItem, dados) => repositorio.editarItem(idItem, dados || {})));
   ipcMain.handle('itens:excluir', responder((idItem, opcoes) => repositorio.excluirItem(idItem, opcoes || {})));
-  ipcMain.handle('itens:equivalencia:definir',
-    responder((idItem, valor) => repositorio.atualizarEquivalencia(idItem, valor)));
-  ipcMain.handle('itens:equivalencia:pendentes',
-    responder((filtro) => repositorio.pendentesDeEquivalencia(filtro || {})));
   ipcMain.handle('itens:adicionar:escolher', responder(() => escolherArquivoDeItens()));
   ipcMain.handle('itens:adicionar:mesclar',
     responder((arquivo, aplicar) => mesclarItensDeArquivo(arquivo, aplicar)));

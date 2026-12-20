@@ -38,9 +38,6 @@ const estoque = {
   escolherArquivoItens: () => chamar('itens:adicionar:escolher'),
   adicionarItensMesclar: (arquivo, aplicar) => chamar('itens:adicionar:mesclar', arquivo, aplicar),
 
-  /* equivalencia Tecfil */
-  definirEquivalencia: (idItem, valor) => chamar('itens:equivalencia:definir', idItem, valor),
-  pendentesDeEquivalencia: (filtro) => chamar('itens:equivalencia:pendentes', filtro),
 
   /* movimentos */
   registrarMovimento: (plano) => chamar('movimentos:inserir', plano),
