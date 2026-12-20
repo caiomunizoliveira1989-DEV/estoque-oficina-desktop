@@ -220,7 +220,10 @@ function criarRepositorio(db, opcoes = {}) {
     });
   }
 
-  /* Exclui a categoria somente quando nao ha nenhum item ativo nela. */
+  /* Exclui a categoria quando nao ha nenhum item ativo nela.
+     Itens inativos (ja excluidos pelo usuario) sao apagados
+     definitivamente junto com seus movimentos, na mesma transacao.
+     A auditoria preserva os snapshots historicos. */
   function excluirCategoria(nome) {
     const alvo = texto(nome);
 
@@ -248,9 +251,29 @@ function criarRepositorio(db, opcoes = {}) {
         );
       }
 
+      const restantes = db
+        .prepare('SELECT id FROM itens WHERE categoria = ? COLLATE BINARY')
+        .all(alvo);
+
+      let movimentosRemovidos = 0;
+      for (const linha of restantes) {
+        movimentosRemovidos += db
+          .prepare('DELETE FROM movimentos WHERE id_item = ?')
+          .run(linha.id).changes;
+      }
+
+      const itensRemovidos = restantes.length
+        ? db.prepare('DELETE FROM itens WHERE categoria = ? COLLATE BINARY').run(alvo).changes
+        : 0;
+
       db.prepare('DELETE FROM categorias WHERE nome = ? COLLATE BINARY').run(alvo);
 
-      return { nome: alvo, excluida: true };
+      return {
+        nome: alvo,
+        excluida: true,
+        itensInativosRemovidos: itensRemovidos,
+        movimentosRemovidos
+      };
     });
   }
 

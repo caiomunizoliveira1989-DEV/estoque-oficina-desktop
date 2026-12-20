@@ -1,7 +1,7 @@
 {
-  "name": "estoque-oficina",
+  "name": "controle-estoque",
   "version": "0.1.0",
-  "description": "Controle de estoque offline para oficina",
+  "description": "Controle de estoque generalista, offline, com abas por categoria",
   "private": true,
   "main": "src/main/main.js",
   "type": "commonjs",
@@ -26,5 +26,6 @@
   },
   "dependencies": {
     "xlsx": "^0.18.5"
-  }
+  },
+  "productName": "Controle de Estoque"
 }

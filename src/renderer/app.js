@@ -609,7 +609,7 @@ async function acaoExcluirAba() {
   const alvo = estado.categoria;
   const ok = await abrirModal({
     titulo: 'Excluir aba',
-    descricao: 'A aba "' + alvo + '" será apagada. Só é permitido quando não tem nenhum item.',
+    descricao: 'A aba "' + alvo + '" será apagada. Itens já excluídos nesta aba serão removidos definitivamente.',
     textoConfirmar: 'Excluir aba',
     campos: [],
     aoConfirmar: async function () {
