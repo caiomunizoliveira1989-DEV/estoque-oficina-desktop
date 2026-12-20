@@ -33,11 +33,55 @@ function responder(fn) {
     }
   };
 }
-function abrirBanco() {
+function arquivoSetup() {
+  return path.join(app.getPath('userData'), 'setup-inicial.json');
+}
+async function jaEscolheuSetup() {
+  try {
+    await fs.access(arquivoSetup());
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+async function gravarSetup(escolha) {
+  try {
+    await fs.writeFile(arquivoSetup(),
+      JSON.stringify({ escolha, data: new Date().toISOString() }, null, 2), 'utf8');
+  } catch (_) {}
+}
+async function escolherAbasIniciais() {
+  const resposta = await dialog.showMessageBox({
+    type: 'question',
+    buttons: ['Começar do zero', 'Incluir abas de exemplo (automotivo)'],
+    defaultId: 0,
+    cancelId: 0,
+    title: 'Primeira execução',
+    message: 'Como você quer começar?',
+    detail: 'Você pode criar, renomear e excluir abas a qualquer momento pelo botão "Nova Aba".'
+  });
+  if (resposta.response !== 1) {
+    await gravarSetup('vazio');
+    console.log('[setup] escolha: comecar do zero');
+    return;
+  }
+  for (const nome of CATEGORIAS_PADRAO) {
+    try {
+      repositorio.criarCategoria(nome);
+    } catch (erro) {
+      if (erro.codigo !== 'CATEGORIA_DUPLICADA') throw erro;
+    }
+  }
+  await gravarSetup('exemplo');
+  console.log('[setup] escolha: abas de exemplo');
+}
+async function abrirBanco() {
   caminhoBanco = path.join(app.getPath('userData'), 'estoque.db');
   repositorio = abrirRepositorio(caminhoBanco);
   if (repositorio.listarCategorias().length === 0) {
-    for (const nome of CATEGORIAS_PADRAO) repositorio.criarCategoria(nome);
+    if (!(await jaEscolheuSetup())) {
+      await escolherAbasIniciais();
+    }
   }
   console.log('[banco]', caminhoBanco);
 }
@@ -716,8 +760,8 @@ function criarJanela() {
   janela.on('closed', () => { janela = null; });
   janela.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 }
-app.whenReady().then(() => {
-  abrirBanco();
+app.whenReady().then(async () => {
+  await abrirBanco();
   registrarIpc();
   criarJanela();
   app.on('activate', () => {

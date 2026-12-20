@@ -33,3 +33,6 @@ Thumbs.db
 estoque-equivalencia.csv
 previa-exportacao.csv
 previa-backup.json
+
+# exemplo para release (contem catalogo real)
+estoque-exemplo.json
