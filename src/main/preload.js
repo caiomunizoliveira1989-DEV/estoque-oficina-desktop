@@ -34,6 +34,10 @@ const estoque = {
   editarItem: (idItem, dados) => chamar('itens:editar', idItem, dados),
   excluirItem: (idItem, opcoes) => chamar('itens:excluir', idItem, opcoes),
 
+  /* adicionar itens da lista (mesclagem — nao substitui nada) */
+  escolherArquivoItens: () => chamar('itens:adicionar:escolher'),
+  adicionarItensMesclar: (arquivo, aplicar) => chamar('itens:adicionar:mesclar', arquivo, aplicar),
+
   /* equivalencia Tecfil */
   definirEquivalencia: (idItem, valor) => chamar('itens:equivalencia:definir', idItem, valor),
   pendentesDeEquivalencia: (filtro) => chamar('itens:equivalencia:pendentes', filtro),
@@ -48,6 +52,9 @@ const estoque = {
   restaurarJson: () => chamar('arquivo:restaurar'),
 
   /* app */
+  listarAuditoria: (filtro) => chamar('auditoria:listar', filtro),
+  auditoriaPdf: () => chamar('auditoria:pdf'),
+  auditoriaImprimir: () => chamar('auditoria:imprimir'),
   sair: () => chamar('app:sair')
 };
 

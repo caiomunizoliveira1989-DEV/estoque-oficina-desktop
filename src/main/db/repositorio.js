@@ -13,6 +13,7 @@
 const { abrirBanco, aplicarMigracoes } = require('./esquema');
 const { aplicarV2 } = require('./migracoes-v2');
 const { aplicarV3 } = require('./migracoes-v3');
+const { aplicarV4 } = require('./migracoes-v4');
 
 const TIPOS = new Set(['ENTRADA', 'CONSUMO', 'AJUSTE', 'EXCLUSAO']);
 
@@ -632,6 +633,7 @@ function abrirRepositorio(caminho, opcoes = {}) {
     aplicarMigracoes(db);
     aplicarV2(db);
     aplicarV3(db);
+    aplicarV4(db);
   }
 
   const repositorio = criarRepositorio(db, opcoes);
